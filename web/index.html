@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>番茄小说在读榜 · 总榜 / 题材榜 / 新书榜 / 涨幅榜 / 完结榜 / 字数段 / 渠道榜</title>
+<meta name="description" content="番茄小说官方榜单每日快照，提供总在读榜、题材分类榜、新书榜、涨幅榜、完结榜、字数段榜、书名简介变更动态；并分栏收录起点中文网、七猫中文网、抖音/百度/头条热搜榜，支持男频女频筛选。">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="masthead">
+  <div class="wrap masthead-inner">
+    <div class="brand">
+      <div class="brand-mark">番</div>
+      <div>
+        <h1>番茄小说在读榜</h1>
+        <p class="brand-sub">官方榜单每日快照 · 总榜 / 题材榜 / 标签大盘 / 新书榜 / 涨幅榜 / 完结榜 / 字数段 / 书名热词 / 渠道榜（起点·七猫·热搜）/ 变更动态</p>
+      </div>
+    </div>
+    <div class="masthead-meta">
+      <span class="pill" id="statDate">数据加载中…</span>
+      <span class="pill pill-ghost" id="fetchedAt"></span>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="notice" id="notice"></div>
+
+  <section class="stats" id="stats"></section>
+
+  <section class="toolbar">
+    <div class="seg" id="channelSeg" role="tablist" aria-label="频道">
+      <button data-channel="all" class="active">全部</button>
+      <button data-channel="male">男频</button>
+      <button data-channel="female">女频</button>
+    </div>
+    <div class="seg" id="typeSeg" aria-label="榜单类型">
+      <button data-type="all" class="active">全部类型</button>
+      <button data-type="read">阅读榜</button>
+      <button data-type="new">新书榜</button>
+    </div>
+    <select id="categorySel" aria-label="题材"><option value="all">全部题材</option></select>
+    <div class="search">
+      <input id="searchInput" type="search" placeholder="搜书名 / 作者" autocomplete="off">
+    </div>
+  </section>
+
+  <nav class="tabs" id="tabs">
+    <button data-tab="total" class="active">总在读榜</button>
+    <button data-tab="gain">涨幅榜</button>
+    <button data-tab="new">新书在读榜</button>
+    <button data-tab="read">阅读榜</button>
+    <button data-tab="done">完结榜</button>
+    <button data-tab="wordlen">字数段榜</button>
+    <button data-tab="cats">题材分类榜</button>
+    <button data-tab="tags">标签大盘</button>
+    <button data-tab="wordhot">书名热词</button>
+    <button data-tab="multi">渠道榜</button>
+    <button data-tab="events">变更动态</button>
+  </nav>
+
+  <div class="legend" id="legend" hidden></div>
+
+  <main>
+    <section id="panelList">
+      <div class="list-head">
+        <div>
+          <h2 id="listTitle">总在读榜</h2>
+          <p class="list-desc" id="listDesc"></p>
+        </div>
+        <div class="list-tools" id="listTools"></div>
+      </div>
+      <div class="table-wrap">
+        <table class="rank-table">
+          <thead>
+            <tr>
+              <th class="c-rank">排名</th>
+              <th class="c-book">作品</th>
+              <th class="c-cat">频道 / 题材</th>
+              <th class="c-status">状态</th>
+              <th class="c-num c-word">字数</th>
+              <th class="c-num">在读</th>
+              <th class="c-num c-delta">日增</th>
+              <th class="c-num c-delta">日增幅</th>
+              <th class="c-change c-delta">排名变化</th>
+            </tr>
+          </thead>
+          <tbody id="rankBody"></tbody>
+        </table>
+      </div>
+      <div class="empty" id="emptyState" hidden></div>
+      <div class="load-more" id="loadMoreWrap" hidden><button id="loadMore">加载更多</button></div>
+    </section>
+
+    <section id="panelCats" hidden>
+      <div class="list-head">
+        <div>
+          <h2>题材分类榜</h2>
+          <p class="list-desc">按题材汇总在读规模。点击任一题材，查看该题材内全部作品排行。</p>
+        </div>
+      </div>
+      <div class="cat-grid" id="catGrid"></div>
+      <div class="cat-detail" id="catDetail" hidden>
+        <div class="cat-detail-head">
+          <h3 id="catDetailTitle"></h3>
+          <button class="link-btn" id="catOpenAll">查看该题材全部作品 →</button>
+        </div>
+        <div class="table-wrap">
+          <table class="rank-table">
+            <thead>
+              <tr>
+                <th class="c-rank">排名</th>
+                <th class="c-book">作品</th>
+                <th class="c-status">状态</th>
+                <th class="c-num c-word">字数</th>
+                <th class="c-num">在读</th>
+                <th class="c-num c-delta">日增</th>
+                <th class="c-change c-delta">排名变化</th>
+              </tr>
+            </thead>
+            <tbody id="catBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="panelTags" hidden>
+      <div class="list-head">
+        <div>
+          <h2>标签大盘</h2>
+          <p class="list-desc">按作品公开标签汇总在读规模、日增与新上榜。点击任一标签查看该标签下全部作品；标签数据来自每本书的详情页。</p>
+        </div>
+        <div class="list-tools" id="tagTools"></div>
+      </div>
+      <div class="tag-coverage" id="tagCoverage"></div>
+      <div class="tag-grid" id="tagGrid"></div>
+      <div class="cat-detail" id="tagDetail" hidden>
+        <div class="cat-detail-head">
+          <h3 id="tagDetailTitle"></h3>
+          <button class="link-btn" id="tagOpenAll">查看该标签全部作品 →</button>
+        </div>
+        <div class="table-wrap">
+          <table class="rank-table">
+            <thead>
+              <tr>
+                <th class="c-rank">排名</th>
+                <th class="c-book">作品</th>
+                <th class="c-cat">频道 / 题材</th>
+                <th class="c-status">状态</th>
+                <th class="c-num c-word">字数</th>
+                <th class="c-num">在读</th>
+                <th class="c-num c-delta">日增</th>
+                <th class="c-change c-delta">排名变化</th>
+              </tr>
+            </thead>
+            <tbody id="tagBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="panelWords" hidden>
+      <div class="list-head">
+        <div>
+          <h2>书名 / 简介热词</h2>
+          <p class="list-desc">对全部收录作品的公开书名与简介做高频词统计（不依赖第三方分词，按 n-gram 统计并去除虚词），同时给出“写法特征 vs 平均在读”的对照和按规则打分的“网感榜”。点击任一热词可直接搜索相关作品。</p>
+        </div>
+      </div>
+      <div id="wordsBody"></div>
+    </section>
+
+    <section id="panelMulti" hidden>
+      <div class="list-head">
+        <div>
+          <h2 id="multiTitle">渠道榜</h2>
+          <p class="list-desc" id="multiDesc">起点中文网、七猫中文网、抖音 / 百度 / 头条热搜榜，各渠道分开列出，每日随站点自动更新。</p>
+        </div>
+        <div class="list-tools"><div class="seg" id="multiChannelSeg" role="tablist" aria-label="渠道"></div></div>
+      </div>
+      <div class="multi-coverage" id="multiCoverage"></div>
+      <div class="multi-controls" id="multiControls"></div>
+      <div class="multi-note" id="multiNote"></div>
+      <div class="table-wrap" id="multiTableWrap">
+        <table class="rank-table multi-table">
+          <thead id="multiHead"></thead>
+          <tbody id="multiBody"></tbody>
+        </table>
+      </div>
+      <div class="empty" id="multiEmpty" hidden></div>
+    </section>
+
+    <section id="panelEvents" hidden>
+      <div class="list-head">
+        <div>
+          <h2>变更动态</h2>
+          <p class="list-desc">每天对比上一期快照自动记录：书名变更、简介变更、字数跨 20 万字 / 100 万字、新书完结、首次上榜。点击条目可看作品详情。</p>
+        </div>
+      </div>
+      <div class="ev-list" id="evList"></div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <p>数据来源：番茄小说官方公开榜单（fanqienovel.com/rank）。官方榜单每天 15:00 前更新截至前一日 24:00 的数据；阅读榜收录在读 1000 以上的签约作品，新书榜按官方规则收录 30 万字以下新书（含少量在读不足 1000 的作品）。</p>
+    <p>“在读”为官方榜单口径，不是每日阅读人数；“日增”为相邻两期快照的在读差值；“跟踪期峰值”从建库之日起记录，不是历史真实巅峰。本站仅做公开数据的整理与展示，作品版权归原作者及平台所有。</p>
+    <p>渠道榜：起点中文网（m.qidian.com 公开榜单页，月票 / 畅销 / 阅读 / 推荐 / 新书 / 更新 / 签约 / 书友 / 新人 / 三江推荐）、七猫中文网（公开排行榜页，男 / 女频道 × 大热 / 新书 / 完结 / 收藏 / 更新 × 日 / 月）、热搜（抖音热搜、百度实时热搜、今日头条热榜公开接口）。各平台指标口径不同（月票、热度、热搜指数），只在各自榜单内比较，不跨平台相加。红果短剧、快手、美团目前没有稳定可用的公开榜单接口，暂未收录。</p>
+    <p class="copyright">© 2026 番茄小说在读榜（fanqie-rank）。本站原创的代码、页面设计、整理后的数据、统计口径与分析结果保留所有权利，<b>禁止任何商业使用</b>（含搬运数据、镜像站点、付费服务、广告变现、商业 AI 训练等）；允许个人学习研究与注明来源的非商业少量引用。原始榜单数据及作品版权归各平台与原作者所有，本站与各平台无隶属或合作关系。详见仓库 LICENSE。</p>
+  </footer>
+</div>
+
+<div class="drawer-mask" id="drawerMask" hidden></div>
+<aside class="drawer" id="drawer" aria-hidden="true">
+  <button class="drawer-close" id="drawerClose" aria-label="关闭">×</button>
+  <div id="drawerBody"></div>
+</aside>
+
+<script src="app.js"></script>
+</body>
+</html>
