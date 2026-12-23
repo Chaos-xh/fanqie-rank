@@ -338,6 +338,8 @@ a { color: inherit; }
 .rank-table .c-word { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .rank-table th.c-word { text-align: right; }
 .num-sub-inline { font-size: 13px; color: var(--ink-2); }
+.c-peak .peak-num { display: block; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.c-peak .num-sub { font-size: 10px; }
 .list-tools { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .list-tools .seg { flex-wrap: wrap; }
 .d-stat .s { font-size: 11px; color: var(--ink-3); font-weight: 400; margin-top: 1px; line-height: 1.4; }

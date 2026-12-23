@@ -565,6 +565,12 @@
     return '<td class="c-num c-word" title="' + esc(tip) + '"><span class="num-sub-inline">' + fmtWords(b.wordNumber) + '</span></td>';
   }
 
+  function peakCell(b) {
+    if (b.peakRead == null) return '<td class="c-num c-peak"><span class="flat">—</span></td>';
+    var tip = '跟踪期峰值 ' + fmtInt(b.peakRead) + ' 在读（' + (b.peakDate || '—') + '，峰值时 ' + fmtWords(b.peakWord) + ' 字）；从建库之日起记录，不是历史真实巅峰';
+    return '<td class="c-num c-peak" title="' + esc(tip) + '"><span class="peak-num">' + fmtWan(b.peakRead) + '</span><span class="num-sub">' + fmtInt(b.peakRead) + '</span></td>';
+  }
+
   function rowHTML(b, rank, period) {
     var noCls = rank <= 3 ? ' top' + rank : '';
     var pv = periodBookVals(b, period || 'day');
@@ -586,6 +592,7 @@
       '<td class="c-status"><span class="status' + (b.creationStatus === 1 ? '' : ' done') + '">' + statusText(b) + '</span></td>' +
       wordCell(b) +
       '<td class="c-num"><span class="num">' + fmtWan(b.readCount) + '</span><span class="num-sub">' + fmtInt(b.readCount) + '</span></td>' +
+      peakCell(b) +
       '<td class="c-num"><span class="mv ' + dcls + '">' + fmtDelta(pv.delta) + '</span></td>' +
       '<td class="c-num"><span class="mv ' + pcls + '">' + fmtPct(pv.pct) + '</span></td>' +
       '<td class="c-change">' + change + '</td>' +
@@ -693,6 +700,7 @@
         '<td class="c-status"><span class="status' + (b.creationStatus === 1 ? '' : ' done') + '">' + statusText(b) + '</span></td>' +
         wordCell(b) +
         '<td class="c-num"><span class="num">' + fmtWan(b.readCount) + '</span><span class="num-sub">' + fmtInt(b.readCount) + '</span></td>' +
+        peakCell(b) +
         '<td class="c-num"><span class="mv ' + dcls + '">' + fmtDelta(b.delta) + '</span></td>' +
         '<td class="c-change">' + change + '</td></tr>';
     }).join('');
@@ -889,6 +897,7 @@
         '<td class="c-status"><span class="status' + (b.creationStatus === 1 ? '' : ' done') + '">' + statusText(b) + '</span></td>' +
         wordCell(b) +
         '<td class="c-num"><span class="num">' + fmtWan(b.readCount) + '</span><span class="num-sub">' + fmtInt(b.readCount) + '</span></td>' +
+        peakCell(b) +
         '<td class="c-num"><span class="mv ' + dcls + '">' + fmtDelta(b.delta) + '</span></td>' +
         '<td class="c-change">' + change + '</td></tr>';
     }).join('');
