@@ -41,6 +41,29 @@ def load(conn: sqlite3.Connection):
     keep_dates = dates[-HISTORY_DAYS:]
     keep_set = set(keep_dates)
 
+    # 周 / 月对比基准：取 latest 往前 7 天 / 30 天当天或之前最近的一期；不足则回退到最早一期
+    def _pick_base(days: int):
+        if len(dates) < 2:
+            return None
+        target = (datetime.strptime(latest, "%Y-%m-%d") - timedelta(days=days)).strftime("%Y-%m-%d")
+        cand = [d for d in dates if d <= target]
+        return cand[-1] if cand else dates[0]
+
+    week_base = _pick_base(7)
+    month_base = _pick_base(30)
+    week_days = days_between(week_base, latest) if week_base else 0
+    month_days = days_between(month_base, latest) if month_base else 0
+    periods = {
+        "week": {"base": week_base, "days": week_days},
+        "month": {"base": month_base, "days": month_days},
+    }
+    week_reads = {}
+    month_reads = {}
+    if week_base:
+        week_reads = {r[0]: r[1] for r in conn.execute("SELECT book_id, read_count FROM snapshots WHERE stat_date=?", (week_base,))}
+    if month_base:
+        month_reads = {r[0]: r[1] for r in conn.execute("SELECT book_id, read_count FROM snapshots WHERE stat_date=?", (month_base,))}
+
     cur = conn.execute(
         """
         SELECT s.book_id, s.channel, s.rank_type, s.category_id, s.category_name, s.rank_pos,
@@ -104,7 +127,7 @@ def load(conn: sqlite3.Connection):
     except sqlite3.OperationalError:
         pass
 
-    return dates, keep_dates, latest, prev, latest_rows, prev_map, hist, cat_hist, events, tags_by_book, tag_desc
+    return dates, keep_dates, latest, prev, latest_rows, prev_map, hist, cat_hist, events, tags_by_book, tag_desc, periods, week_reads, month_reads
 
 
 def days_between(a: str, b: str) -> int:
@@ -115,16 +138,16 @@ def days_between(a: str, b: str) -> int:
 
 # ---------------- 其他渠道（起点 / 七猫 / 热搜） ----------------
 QD_BOARDS_META = [
+    ("sanjiang", "三江新书", "推荐期", "起点三江推荐：每周由编辑挑选的潜力新书，展示推荐周期（非名次型榜单，按页面顺序排列）"),
     ("yuepiao", "月票榜", "月票", "起点月票榜：按当月读者投出的月票数排行"),
-    ("hotsales", "畅销榜", "畅销", "起点畅销榜：按作品近期销售/订阅表现排行"),
-    ("readindex", "阅读榜", "阅读", "起点阅读榜：按作品阅读热度排行"),
     ("rec", "推荐榜", "推荐", "起点推荐榜：按编辑推荐与读者口碑综合排行"),
-    ("newbook", "新书榜", "新书", "起点新书榜：近期上架新书排行"),
+    ("readindex", "阅读榜", "阅读", "起点阅读榜：按作品阅读热度排行"),
+    ("hotsales", "畅销榜", "畅销", "起点畅销榜：按作品近期销售/订阅表现排行"),
+    ("newbook", "新书榜", "新书", "起点新书榜：近期上架新书排行；收藏 / 粉丝 / 月票取自起点书籍页公开数据"),
     ("update", "更新榜", "更新", "起点更新榜：按近期更新与追读活跃度排行"),
     ("sign", "签约榜", "签约", "起点签约榜：新签约作品排行"),
     ("newfans", "书友榜", "书友", "起点书友榜：按新增书友/收藏排行"),
     ("newauthor", "新人榜", "新人", "起点新人榜：新人作者作品排行"),
-    ("sanjiang", "三江推荐", "推荐期", "起点三江推荐：每周由编辑挑选的潜力新书，展示推荐周期（非名次型榜单，按页面顺序排列）"),
 ]
 QM_CHANNELS = [("boy", "男生"), ("girl", "女生")]
 QM_TYPES = [("hot", "大热榜"), ("new", "新书榜"), ("over", "完结榜"), ("collect", "收藏榜"), ("update", "更新榜")]
@@ -158,6 +181,10 @@ def build_multi(conn: sqlite3.Connection) -> dict:
     # ---------- 起点 ----------
     # 每个榜各自取最近一期与上一期：某个榜某天抓取失败时回退显示它的上一期，不会整榜消失
     if _table_exists(conn, "qd_snapshots"):
+        qd_cols = {r["name"] for r in _q(conn, "PRAGMA table_info(qd_snapshots)")}
+        stat_expr = ", ".join(
+            (c if c in qd_cols else f"NULL AS {c}") for c in ("collect_count", "fans_count", "month_ticket")
+        )
         bdates: dict[str, list] = defaultdict(list)
         for r in _q(conn, "SELECT DISTINCT board, stat_date FROM qd_snapshots ORDER BY stat_date"):
             bdates[r["board"]].append(r["stat_date"])
@@ -178,7 +205,8 @@ def build_multi(conn: sqlite3.Connection) -> dict:
             rows = _q(
                 conn,
                 "SELECT channel, rank_pos, book_id, title, author, category, word_number, score_text, score_value, "
-                "abstract, cover, url, extra FROM qd_snapshots WHERE stat_date=? AND board=? ORDER BY channel, rank_pos",
+                f"abstract, cover, url, extra, {stat_expr} FROM qd_snapshots WHERE stat_date=? AND board=? "
+                "ORDER BY channel, rank_pos",
                 (latest, key),
             )
             items = []
@@ -200,6 +228,9 @@ def build_multi(conn: sqlite3.Connection) -> dict:
                     "scoreValue": r["score_value"],
                     "prevScoreValue": p[1] if p else None,
                     "scoreDelta": score_delta,
+                    "collectCount": r["collect_count"],
+                    "fansCount": r["fans_count"],
+                    "monthTicket": r["month_ticket"],
                     "abstract": (r["abstract"] or "")[:120],
                     "cover": r["cover"] or "",
                     "url": r["url"] or "",
@@ -216,6 +247,41 @@ def build_multi(conn: sqlite3.Connection) -> dict:
             })
             any_delta = any_delta or prev is not None
         out["qidian"] = {"statDate": latest_all, "prevDate": None, "hasDelta": any_delta, "boards": boards}
+
+        # 第三方「起点图」公开的起点首订榜 Top3（完整榜在其微信小程序）
+        if _table_exists(conn, "qdt_snapshots"):
+            sd_dates = [r["stat_date"] for r in _q(conn, "SELECT DISTINCT stat_date FROM qdt_snapshots ORDER BY stat_date")]
+            if sd_dates:
+                sd_latest = sd_dates[-1]
+                sd_prev = sd_dates[-2] if len(sd_dates) >= 2 else None
+                prev_sd = {}
+                if sd_prev:
+                    for r in _q(conn, "SELECT title, rank_pos, shouding FROM qdt_snapshots WHERE stat_date=?", (sd_prev,)):
+                        prev_sd[r["title"]] = (r["rank_pos"], r["shouding"])
+                sd_items = []
+                list_date = ""
+                for r in _q(conn, "SELECT list_date, rank_pos, title, author, shouding FROM qdt_snapshots WHERE stat_date=? ORDER BY rank_pos", (sd_latest,)):
+                    list_date = list_date or (r["list_date"] or "")
+                    p = prev_sd.get(r["title"]) if sd_prev else None
+                    sd_items.append({
+                        "rank": r["rank_pos"],
+                        "prevRank": p[0] if p else None,
+                        "rankChange": (p[0] - r["rank_pos"]) if (p and p[0] is not None) else None,
+                        "isNew": bool(sd_prev and p is None),
+                        "title": r["title"] or "",
+                        "author": r["author"] or "",
+                        "shouding": r["shouding"],
+                        "prevShouding": p[1] if p else None,
+                        "shoudingDelta": (r["shouding"] - p[1]) if (p and p[1] is not None and r["shouding"] is not None) else None,
+                    })
+                out["qidian"]["shouding"] = {
+                    "statDate": sd_latest,
+                    "listDate": list_date,
+                    "prevDate": sd_prev,
+                    "hasDelta": sd_prev is not None,
+                    "items": sd_items,
+                    "source": "第三方「起点图」qidiantu.com 首页公开 Top3；完整榜在其微信小程序「起点数据图」",
+                }
 
     # ---------- 七猫 ----------
     if _table_exists(conn, "qm_snapshots"):
@@ -330,8 +396,22 @@ def build_multi(conn: sqlite3.Connection) -> dict:
 def main():
     os.makedirs(WEB_DATA, exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
-    dates, keep_dates, latest, prev, rows, prev_map, hist, cat_hist, events, tags_by_book, tag_desc = load(conn)
+    (dates, keep_dates, latest, prev, rows, prev_map, hist, cat_hist, events, tags_by_book, tag_desc,
+     periods, week_reads, month_reads) = load(conn)
     multi = build_multi(conn)
+
+    # 标签的历史在读合计（用当前标签映射回溯：一本书的标签按当前标签计算）
+    tag_hist: dict[str, dict] = defaultdict(dict)
+    try:
+        start_d = min([x for x in (periods["week"]["base"], periods["month"]["base"]) if x] or [latest])
+        for d, name, total, cnt in conn.execute(
+            "SELECT s.stat_date, t.tag_name, SUM(s.read_count), COUNT(DISTINCT s.book_id) FROM snapshots s JOIN book_tags t ON t.book_id=s.book_id "
+            "WHERE s.stat_date >= ? GROUP BY s.stat_date, t.tag_name",
+            (start_d,),
+        ):
+            tag_hist[name][d] = (total or 0, cnt or 0)
+    except sqlite3.OperationalError:
+        pass
     conn.close()
 
     span_days = days_between(prev, latest) if prev else 0
@@ -349,6 +429,20 @@ def main():
                 rank_change = p["rank_pos"] - r["rank_pos"]
             else:
                 is_new = True
+
+        # 周 / 月对比（基准日可能比 7 / 30 天短，前端按实际间隔标注）
+        read7 = week_reads.get(r["book_id"]) if week_reads else None
+        delta7 = delta7_pct = None
+        if read7 is not None:
+            delta7 = r["read_count"] - read7
+            if read7 > 0:
+                delta7_pct = round(delta7 / read7 * 100, 2)
+        read30 = month_reads.get(r["book_id"]) if month_reads else None
+        delta30 = delta30_pct = None
+        if read30 is not None:
+            delta30 = r["read_count"] - read30
+            if read30 > 0:
+                delta30_pct = round(delta30 / read30 * 100, 2)
         b = {
             "id": r["book_id"],
             "title": r["title"],
@@ -373,6 +467,12 @@ def main():
             "prevRead": p["read_count"] if p else None,
             "delta": delta,
             "deltaPct": delta_pct,
+            "read7": read7,
+            "delta7": delta7,
+            "delta7Pct": delta7_pct,
+            "read30": read30,
+            "delta30": delta30,
+            "delta30Pct": delta30_pct,
             "prevRank": p["rank_pos"] if p else None,
             "rankChange": rank_change,
             "isNew": is_new,
@@ -434,6 +534,15 @@ def main():
         c["avgRead"] = int(c["readTotal"] / c["count"]) if c["count"] else 0
         c["topTags"] = [{"name": n, "count": v["count"], "readTotal": v["readTotal"], "deltaTotal": v["deltaTotal"]} for n, v in top_tags]
         c["history"] = cat_hist.get(key, [])
+        hist_map = {p[0]: p[1] for p in c["history"]}
+        for sfx, base in (("7", periods["week"]["base"]), ("30", periods["month"]["base"])):
+            d7 = p7 = None
+            if base and base in hist_map:
+                base_read = hist_map[base]
+                d7 = c["readTotal"] - base_read
+                p7 = round(d7 / base_read * 100, 2) if base_read > 0 else None
+            c["delta" + sfx] = d7
+            c["delta" + sfx + "Pct"] = p7
         categories.append(c)
     categories.sort(key=lambda c: (c["channel"] != "male", -c["readTotal"]))
 
@@ -469,6 +578,19 @@ def main():
             top_new = sorted([x for x in bs if x["isNew"]], key=lambda x: -x["readCount"])[:1]
             hist_list = [[d, v[0], v[1]] for d, v in sorted(s["hist"].items())]
             main_cnt = sum(1 for x in bs if x["tags"] and x["tags"][0] == t)
+
+            def _tag_delta(base):
+                if not base:
+                    return None, None, None
+                rec = tag_hist.get(t, {}).get(base)
+                if rec is None:
+                    return None, None, None
+                base_read, base_cnt = rec
+                dd = s["readTotal"] - base_read
+                return dd, (round(dd / base_read * 100, 2) if base_read > 0 else None), s["count"] - base_cnt
+
+            td7, td7p, tc7 = _tag_delta(periods["week"]["base"])
+            td30, td30p, tc30 = _tag_delta(periods["month"]["base"])
             out.append(
                 {
                     "name": t,
@@ -479,6 +601,12 @@ def main():
                     "avgRead": int(s["readTotal"] / s["count"]) if s["count"] else 0,
                     "deltaTotal": s["deltaTotal"] if prev else None,
                     "growthCount": s["growthCount"] if prev else None,
+                    "delta7": td7,
+                    "delta7Pct": td7p,
+                    "delta7Count": tc7,
+                    "delta30": td30,
+                    "delta30Pct": td30p,
+                    "delta30Count": tc30,
                     "newCount": s["newCount"],
                     "mainCount": main_cnt,
                     "history": hist_list,
@@ -494,10 +622,23 @@ def main():
     tag_all, hidden_all = build_tag_entries(None)
     tag_male, hidden_male = build_tag_entries("male")
     tag_female, hidden_female = build_tag_entries("female")
+    coverage = {}
+    for ch, sub in (("all", books), ("male", [b for b in books if b["channel"] == "male"]),
+                    ("female", [b for b in books if b["channel"] == "female"])):
+        tagged = sum(1 for b in sub if b["tags"])
+        coverage[ch] = {
+            "tagged": tagged,
+            "total": len(sub),
+            "share": round(tagged / len(sub) * 100, 1) if sub else 0,
+        }
+    coverage["all"]["tags"] = len(tag_all)
+    coverage["male"]["tags"] = len(tag_male)
+    coverage["female"]["tags"] = len(tag_female)
     tags_payload = {
         "generatedAt": latest,
         "taggedBooks": sum(1 for b in books if b["tags"]),
         "totalBooks": len(books),
+        "coverage": coverage,
         "filter": {
             "minCount": TAG_MIN_COUNT,
             "minRead": TAG_MIN_READ,
@@ -506,6 +647,7 @@ def main():
         "all": tag_all,
         "male": tag_male,
         "female": tag_female,
+        "periods": periods,
     }
 
     now = datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d %H:%M")
@@ -513,6 +655,10 @@ def main():
         "statDate": latest,
         "prevDate": prev,
         "spanDays": span_days,
+        "weekBase": periods["week"]["base"],
+        "weekDays": periods["week"]["days"],
+        "monthBase": periods["month"]["base"],
+        "monthDays": periods["month"]["days"],
         "fetchedAt": now,
         "minReads": MIN_READS,
         "totalBooks": len(books),
@@ -555,8 +701,9 @@ def main():
         qd = multi.get("qidian", {})
         qm = multi.get("qimao", {})
         hot = multi.get("hot", {})
+        sd = qd.get("shouding") or {}
         print(
-            f"[build] 渠道榜 | 起点 {len(qd.get('boards', []))} 榜 {qd.get('statDate')} | "
+            f"[build] 渠道榜 | 起点 {len(qd.get('boards', []))} 榜 {qd.get('statDate')} 首订Top{len(sd.get('items', []))} | "
             f"七猫 {sum(1 for b in qm.get('boards', []) if b['items'])}/{len(qm.get('boards', []))} 榜有数据 {qm.get('statDate')} | "
             f"热搜 {len(hot.get('platforms', []))} 平台 {hot.get('statDate')}"
         )

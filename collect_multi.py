@@ -3,10 +3,12 @@
 
 数据来源（均为公开页面/公开接口，无需登录）：
   起点：https://m.qidian.com/rank/{board}/  与 https://m.qidian.com/sanjiang/
+        起点新书榜的收藏 / 粉丝 / 月票取自 https://m.qidian.com/book/{id}/ 页面内嵌公开数据
+        起点首订 Top3 取自第三方「起点图」https://www.qidiantu.com/ 首页（完整榜在其微信小程序）
   七猫：https://www.qimao.com/paihang/{boy|girl}/{hot|new|over|collect|update}/{date|month}/
   热搜：抖音 iesdouyin hotsearch、百度热搜榜、今日头条热榜
 
-写入同一 SQLite（FANQIE_DB）的 qd_snapshots / qm_snapshots / hot_snapshots 三张表。
+写入同一 SQLite（FANQIE_DB）的 qd_snapshots / qm_snapshots / hot_snapshots / qdt_snapshots 表。
 每天运行一次即可，stat_date 取采集当天（北京时间）。
 
 用法：
@@ -19,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import html as html_lib
 import json
 import os
 import re
@@ -27,6 +30,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -35,6 +39,10 @@ DB_PATH = os.environ.get("FANQIE_DB") or os.path.join(ROOT, "data", "fanqie.db")
 UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+)
+MOBILE_UA = (
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 "
+    "(KHTML, like Gecko) Version/16.0 Mobile/15E148 Safari/604.1"
 )
 HEADERS = {"User-Agent": UA, "Accept-Language": "zh-CN,zh;q=0.9"}
 SLEEP = 0.8
@@ -63,11 +71,13 @@ def today_cn() -> str:
     return datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d")
 
 
-def http_get(url: str, timeout: int = 20, referer: str | None = None, retry: int = 2) -> str:
+def http_get(url: str, timeout: int = 20, referer: str | None = None, retry: int = 2, ua: str | None = None) -> str:
     last = None
     for i in range(retry + 1):
         try:
             h = dict(HEADERS)
+            if ua:
+                h["User-Agent"] = ua
             if referer:
                 h["Referer"] = referer
             req = urllib.request.Request(url, headers=h)
@@ -181,8 +191,23 @@ def init_db(conn: sqlite3.Connection) -> None:
             extra TEXT,
             PRIMARY KEY (stat_date, platform, title)
         );
+        CREATE TABLE IF NOT EXISTS qdt_snapshots (
+            stat_date TEXT NOT NULL,
+            list_date TEXT,
+            rank_pos INTEGER NOT NULL,
+            title TEXT NOT NULL,
+            author TEXT,
+            shouding INTEGER,
+            PRIMARY KEY (stat_date, rank_pos)
+        );
         """
     )
+    # 起点新书榜附加的公开数据列（旧库自动补列）
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(qd_snapshots)")}
+    for col in ("collect_count", "fans_count", "month_ticket"):
+        if col not in cols:
+            conn.execute(f"ALTER TABLE qd_snapshots ADD COLUMN {col} INTEGER")
+    conn.commit()
 
 
 # ============================ 起点 ============================
@@ -261,6 +286,114 @@ def parse_qidian_sanjiang(html: str) -> list[dict]:
     return out
 
 
+def parse_qd_book_stats(html: str) -> dict:
+    """从起点书籍页内嵌 JSON 读取公开的收藏 / 粉丝 / 月票数。"""
+    def num(patterns):
+        for p in patterns:
+            m = re.search(p, html)
+            if m:
+                try:
+                    return int(m.group(1))
+                except (TypeError, ValueError):
+                    continue
+        return None
+
+    return {
+        "collect": num([r'"collectCount":"(\d+)"', r'"collect":(\d+)']),
+        "fans": num([r'"fansCount":"(\d+)"', r'"fansTotal":"(\d+)"']),
+        "month_ticket": num([r'"monthTicket":(\d+)']),
+    }
+
+
+def fetch_qd_newbook_stats(conn: sqlite3.Connection, stat_date: str) -> int:
+    """给当天起点新书榜的 20 本书补抓收藏 / 粉丝 / 月票（并发 4，失败不影响榜单）。"""
+    rows = conn.execute(
+        "SELECT book_id FROM qd_snapshots WHERE stat_date=? AND board='newbook' ORDER BY rank_pos", (stat_date,)
+    ).fetchall()
+    if not rows:
+        return 0
+
+    def work(bid: str):
+        try:
+            html = http_get(
+                f"https://m.qidian.com/book/{bid}/",
+                referer="https://m.qidian.com/rank/newbook/",
+                retry=1,
+                ua=MOBILE_UA,
+            )
+            if len(html) < 2000:  # 可能是 WAF 跳转脚本，重试一次
+                time.sleep(1.2)
+                html = http_get(f"https://m.qidian.com/book/{bid}/", referer="https://m.qidian.com/", retry=1, ua=MOBILE_UA)
+            if len(html) < 2000:
+                return bid, None
+            return bid, parse_qd_book_stats(html)
+        except Exception:  # noqa: BLE001
+            return bid, None
+
+    done = 0
+    with ThreadPoolExecutor(max_workers=3) as ex:
+        for bid, st in ex.map(work, [r[0] for r in rows]):
+            if not st:
+                continue
+            conn.execute(
+                "UPDATE qd_snapshots SET collect_count=?, fans_count=?, month_ticket=? "
+                "WHERE stat_date=? AND board='newbook' AND book_id=?",
+                (st["collect"], st["fans"], st["month_ticket"], stat_date, bid),
+            )
+            done += 1
+    conn.commit()
+    return done
+
+
+def parse_qidiantu_shouding(html: str) -> tuple[str, list[dict]]:
+    """解析起点图首页公开的「起点首订榜」Top3。返回 (榜单日期, 条目列表)。"""
+    dm = re.search(
+        r'<span class="idx-ch-t">起点首订榜</span><span class="idx-ch-d">(.*?)</span>', html, re.S
+    )
+    list_date = strip_tags(dm.group(1)) if dm else ""
+    start = html.find("起点首订榜")
+    if start < 0:
+        return list_date, []
+    end = html.find("完整榜单见小程序", start)
+    blk = html[start:end if end > 0 else start + 6000]
+    rows = re.findall(
+        r'<span class="idx-rk[^"]*">(\d+)</span><span class="idx-nm">(.*?)</span></div>'
+        r'<div class="idx-r2"><span class="idx-au">(.*?)</span><span class="idx-num[^"]*">(.*?)</span>',
+        blk,
+        re.S,
+    )
+    out = []
+    for pos, title, author, num in rows:
+        title = strip_tags(html_lib.unescape(title))
+        if not title:
+            continue
+        out.append(
+            {
+                "rank_pos": int(pos),
+                "title": title,
+                "author": strip_tags(html_lib.unescape(author)),
+                "shouding": parse_count(strip_tags(html_lib.unescape(num))),
+            }
+        )
+    return list_date, out
+
+
+def collect_qidiantu(conn: sqlite3.Connection, stat_date: str) -> None:
+    """采集第三方「起点图」首页的起点首订榜 Top3（完整榜仅在其微信小程序）。"""
+    try:
+        html = http_get("https://www.qidiantu.com/", referer="https://www.qidiantu.com/", retry=1)
+        list_date, rows = parse_qidiantu_shouding(html)
+        for r in rows:
+            conn.execute(
+                "INSERT OR REPLACE INTO qdt_snapshots(stat_date,list_date,rank_pos,title,author,shouding) VALUES(?,?,?,?,?,?)",
+                (stat_date, list_date, r["rank_pos"], r["title"], r["author"], r["shouding"]),
+            )
+        conn.commit()
+        print(f"[qidian] 首订榜 Top{len(rows)}（起点图 {list_date or '日期未知'}）")
+    except Exception as e:  # noqa: BLE001
+        print(f"[qidian] 首订榜（起点图）: 失败 {str(e)[:100]}")
+
+
 def collect_qidian(conn: sqlite3.Connection, stat_date: str) -> None:
     ok = fail = 0
     for board, name in QD_BOARDS:
@@ -299,6 +432,11 @@ def collect_qidian(conn: sqlite3.Connection, stat_date: str) -> None:
     except Exception as e:  # noqa: BLE001
         fail += 1
         print(f"[qidian] 三江推荐: 失败 {str(e)[:100]}")
+    # 新书榜收藏 / 粉丝 / 月票 + 第三方首订榜 Top3
+    n = fetch_qd_newbook_stats(conn, stat_date)
+    if n:
+        print(f"[qidian] 新书榜公开数据（收藏/粉丝/月票）: {n} 本")
+    collect_qidiantu(conn, stat_date)
     print(f"[qidian] 完成 {ok} 成功 / {fail} 失败")
 
 
