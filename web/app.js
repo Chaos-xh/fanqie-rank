@@ -6,14 +6,19 @@
     meta: null,
     categories: [],
     books: [],
+    site: 'fanqie',
+    lastFanqieTab: 'total',
     channel: 'all',
     type: 'all',
     category: 'all',
     q: '',
     tab: 'total',
     gainMode: 'delta',
+    gainPeriod: 'day',
     doneSort: 'read',
     wordBucket: 'all',
+    catPeriod: 'week',
+    tagPeriod: 'week',
     shown: 100,
     catSel: null,
     history: null,
@@ -22,26 +27,31 @@
     tagSel: null,
     tagsData: null,
     wordsData: null,
+    wordsChannel: 'all',
+    wordsSub: 'title',
+    wordsPeriod: 'week',
     multiData: null,
     multiChannel: 'qidian',
-    multiBoard: 'yuepiao',
+    multiBoard: 'sanjiang',
     multiQm: { channel: 'boy', board: 'hot', period: 'date' },
     multiHot: 'douyin'
   };
 
   var TABS = {
     total: { title: '总在读榜', desc: '全站在读人数排行，收录官方榜单全部作品（含新书榜中在读不足 1000 的作品）' },
-    gain: { title: '涨幅榜', desc: '按相邻两期快照的在读增量排序，涨红跌绿' },
+    gain: { title: '涨幅榜', desc: '按相邻两期快照的在读增量排序，支持日 / 周 / 月对比，涨红跌绿' },
     new: { title: '新书在读榜', desc: '官方新书榜：30 万字以下、已签约、已开始推荐、未断更、完结未超 90 天' },
     read: { title: '阅读榜', desc: '官方阅读榜：30 万字以上、已签约、已开始推荐' },
     done: { title: '完结榜', desc: '官方榜单中已完结的作品（完结后仍可在榜 90 天），按在读或日增排序' },
     wordlen: { title: '字数段榜', desc: '按当前字数分段查看在读排行：8 万以下为刚过验证期的新书，8-20 万、20-50 万、50-100 万、100 万以上逐段对照' },
     cats: { title: '题材分类榜', desc: '' },
     tags: { title: '标签大盘', desc: '' },
-    wordhot: { title: '书名热词', desc: '' },
+    wordhot: { title: '文本分析', desc: '' },
     multi: { title: '渠道榜', desc: '' },
     events: { title: '变更动态', desc: '' }
   };
+
+  var SITE_NAMES = { fanqie: '番茄小说', qidian: '起点中文网', qimao: '七猫中文网', hot: '热搜榜' };
 
   /* 渠道榜：各渠道覆盖情况（红果/快手/美团暂无稳定可用的公开榜单接口） */
   var MULTI_COVERAGE = [
@@ -131,26 +141,75 @@
     return 0;
   }
 
-  function deltaLevel(b) {
-    if (b.delta == null || b.delta === 0) return 0;
-    var s = absLevel(Math.abs(b.delta));
-    if (b.prevRead != null && b.prevRead >= 10000 && b.deltaPct != null) {
-      var p = Math.abs(b.deltaPct);
+  /* ---------- 周期（日 / 周 / 月）辅助 ---------- */
+  function periodBase(period) {
+    var m = state.meta || {};
+    if (period === 'week') return { base: m.weekBase, days: m.weekDays || 0 };
+    if (period === 'month') return { base: m.monthBase, days: m.monthDays || 0 };
+    return { base: m.prevDate, days: m.spanDays || 0 };
+  }
+
+  function periodName(period) {
+    var p = periodBase(period);
+    if (period === 'day') return '日';
+    if (!p.base) return period === 'week' ? '周' : '月';
+    var d = p.days || 0;
+    if (period === 'week') return d === 7 ? '周' : '近' + d + '天';
+    return d === 30 ? '月' : '近' + d + '天';
+  }
+
+  function periodLabel(period) { return periodName(period) + '增'; }
+  function pctLabel(period) { return periodName(period) + '增幅'; }
+
+  function periodCompareLabel(period) {
+    var p = periodBase(period);
+    if (period === 'day') return '较上期';
+    if (!p.base) return period === 'week' ? '较上周' : '较上月';
+    var d = p.days || 0;
+    if (period === 'week') return d === 7 ? '较上周' : '近' + d + '天';
+    return d === 30 ? '较上月' : '近' + d + '天';
+  }
+
+  function periodSubtitle(period) {
+    var p = periodBase(period);
+    if (!p.base) {
+      return '需要至少两期快照才能计算' + (period === 'week' ? '周' : period === 'month' ? '月' : '日') + '变动；当前只有 1 期。';
+    }
+    if (period === 'day') return '对比 ' + p.base + '（' + (p.days || 1) + ' 天）';
+    var full = period === 'week' ? 7 : 30;
+    var d = p.days || 0;
+    return '对比 ' + p.base + '（' + d + ' 天' + (d < full ? '，历史不足 ' + full + ' 天，按已有最早一期计算' : '') + '）';
+  }
+
+  function periodBookVals(b, period) {
+    if (period === 'week') return { delta: b.delta7, pct: b.delta7Pct, base: b.read7 };
+    if (period === 'month') return { delta: b.delta30, pct: b.delta30Pct, base: b.read30 };
+    return { delta: b.delta, pct: b.deltaPct, base: b.prevRead };
+  }
+
+  function deltaLevelVals(pv) {
+    if (pv.delta == null || pv.delta === 0) return 0;
+    var s = absLevel(Math.abs(pv.delta));
+    if (pv.base != null && pv.base >= 10000 && pv.pct != null) {
+      var p = Math.abs(pv.pct);
       var ps = p >= 5 ? 3 : p >= 2 ? 2 : p >= 0.5 ? 1 : 0;
       if (ps > s) s = ps;
     }
-    return b.delta > 0 ? s : -s;
+    return pv.delta > 0 ? s : -s;
   }
 
-  function pctLevel(b) {
-    if (b.delta == null || b.delta === 0) return 0;
+  function pctLevelVals(pv) {
+    if (pv.delta == null || pv.delta === 0) return 0;
     var s = 0;
-    if (b.deltaPct != null) {
-      var p = Math.abs(b.deltaPct);
+    if (pv.pct != null) {
+      var p = Math.abs(pv.pct);
       s = p >= 5 ? 3 : p >= 2 ? 2 : p >= 0.5 ? 1 : 0;
     }
-    return b.delta > 0 ? s : -s;
+    return pv.delta > 0 ? s : -s;
   }
+
+  function deltaLevel(b) { return deltaLevelVals(periodBookVals(b, 'day')); }
+  function pctLevel(b) { return pctLevelVals(periodBookVals(b, 'day')); }
 
   function rankLevel(rc) {
     if (rc == null || rc === 0) return 0;
@@ -202,7 +261,20 @@
   /* ---------- 初始化 ---------- */
   function boot() {
     var h = (location.hash || '').replace('#', '');
-    if (h && TABS[h]) state.tab = h;
+    if (h === 'qidian' || h === 'qimao' || h === 'hot') {
+      state.site = h;
+      state.tab = 'multi';
+      state.multiChannel = h;
+    } else if (h === 'multi') {
+      state.site = 'qidian';
+      state.tab = 'multi';
+      state.multiChannel = 'qidian';
+    } else if (h === 'fanqie') {
+      state.site = 'fanqie';
+      state.tab = 'total';
+    } else if (h && TABS[h]) {
+      state.tab = h;
+    }
     bindEvents();
     Promise.all([loadJSON('data/meta.json'), loadJSON('data/books-male.json'), loadJSON('data/books-female.json')])
       .then(function (res) {
@@ -301,12 +373,22 @@
       return true;
     });
     if (state.tab === 'gain') {
-      out = out.filter(function (b) { return b.delta != null; });
+      var gp = state.gainPeriod;
+      out = out.filter(function (b) { return periodBookVals(b, gp).delta != null; });
       if (state.gainMode === 'pct') {
-        out = out.filter(function (b) { return b.prevRead != null && b.prevRead >= 10000 && b.deltaPct != null; });
-        out.sort(function (a, b) { return b.deltaPct - a.deltaPct || b.delta - a.delta; });
+        out = out.filter(function (b) {
+          var pv = periodBookVals(b, gp);
+          return pv.base != null && pv.base >= 10000 && pv.pct != null;
+        });
+        out.sort(function (a, b) {
+          var va = periodBookVals(a, gp), vb = periodBookVals(b, gp);
+          return vb.pct - va.pct || vb.delta - va.delta;
+        });
       } else {
-        out.sort(function (a, b) { return b.delta - a.delta || b.readCount - a.readCount; });
+        out.sort(function (a, b) {
+          var va = periodBookVals(a, gp), vb = periodBookVals(b, gp);
+          return vb.delta - va.delta || b.readCount - a.readCount;
+        });
       }
     } else if (state.tab === 'done') {
       if (state.doneSort === 'delta') {
@@ -322,33 +404,53 @@
 
   /* ---------- 渲染 ---------- */
   function render() {
-    var tab = state.tab;
-    var isMulti = tab === 'multi';
-    var isList = tab !== 'cats' && tab !== 'events' && tab !== 'tags' && tab !== 'wordhot' && !isMulti;
+    var site = state.site;
+    var isMulti = site !== 'fanqie';
+    var tab = isMulti ? 'multi' : state.tab;
+    var isList = !isMulti && tab !== 'cats' && tab !== 'events' && tab !== 'tags' && tab !== 'wordhot';
+
+    Array.prototype.forEach.call($('topNav').children, function (btn) {
+      btn.classList.toggle('active', btn.dataset.site === site);
+    });
+    $('tabs').hidden = isMulti;
+    $('stats').hidden = isMulti;
+    $('notice').hidden = isMulti;
     $('panelList').hidden = !isList;
-    $('panelCats').hidden = tab !== 'cats';
-    $('panelEvents').hidden = tab !== 'events';
-    $('panelTags').hidden = tab !== 'tags';
-    $('panelWords').hidden = tab !== 'wordhot';
+    $('panelCats').hidden = isMulti || tab !== 'cats';
+    $('panelEvents').hidden = isMulti || tab !== 'events';
+    $('panelTags').hidden = isMulti || tab !== 'tags';
+    $('panelWords').hidden = isMulti || tab !== 'wordhot';
     $('panelMulti').hidden = !isMulti;
     Array.prototype.forEach.call($('tabs').children, function (btn) {
-      btn.classList.toggle('active', btn.dataset.tab === tab);
+      btn.classList.toggle('active', btn.dataset.tab === state.tab);
     });
     var segBtns = $('typeSeg').children;
     $('typeSeg').style.display = isList ? '' : 'none';
-    $('channelSeg').style.display = isList ? '' : 'none';
+    $('channelSeg').style.display = (isList || (!isMulti && tab === 'tags')) ? '' : 'none';
+    Array.prototype.forEach.call($('channelSeg').children, function (btn) {
+      btn.classList.toggle('active', btn.dataset.channel === state.channel);
+    });
     $('categorySel').style.display = isList ? '' : 'none';
+    $('searchInput').placeholder = isMulti ? '搜榜单作品 / 热搜标题' : '搜书名 / 作者';
     Array.prototype.forEach.call(segBtns, function (btn) {
       var forced = tab === 'new' ? 'new' : tab === 'read' ? 'read' : null;
       btn.disabled = !!forced;
       btn.classList.toggle('active', forced ? btn.dataset.type === forced : btn.dataset.type === state.type);
     });
 
+    if (isMulti) {
+      state.multiChannel = site;
+      renderMulti();
+      return;
+    }
     if (tab === 'cats') { renderCats(); return; }
     if (tab === 'events') { renderEvents(); return; }
     if (tab === 'tags') { renderTags(); return; }
     if (tab === 'wordhot') { renderWords(); return; }
-    if (isMulti) { renderMulti(); return; }
+
+    var period = tab === 'gain' ? state.gainPeriod : 'day';
+    if ($('thDelta')) $('thDelta').textContent = periodLabel(period);
+    if ($('thPct')) $('thPct').textContent = pctLabel(period);
 
     var title = TABS[tab].title;
     var suffix = [];
@@ -363,13 +465,19 @@
       if (wb) suffix.push(wb.label);
     }
     $('listTitle').textContent = title + (suffix.length ? ' · ' + suffix.join(' · ') : '');
-    $('listDesc').textContent = TABS[tab].desc + (state.tab === 'gain' && state.gainMode === 'pct' ? '（仅统计上一期在读 ≥ 1 万的作品，避免小基数失真）' : '');
+    $('listDesc').textContent = TABS[tab].desc +
+      (tab === 'gain' ? ' 当前按' + periodLabel(period) + '排序；' + periodSubtitle(state.gainPeriod) + '。' : '') +
+      (tab === 'gain' && state.gainMode === 'pct' ? '（仅统计对比基准在读 ≥ 1 万的作品，避免小基数失真）' : '');
 
     var tools = '';
     if (tab === 'gain') {
-      tools = '<div class="seg" id="gainSeg">' +
-        '<button data-mode="delta" class="' + (state.gainMode === 'delta' ? 'active' : '') + '">按日增</button>' +
-        '<button data-mode="pct" class="' + (state.gainMode === 'pct' ? 'active' : '') + '">按日增幅</button></div>';
+      tools = '<div class="seg" id="gainPeriodSeg">' +
+        [['day', '日'], ['week', '周'], ['month', '月']].map(function (x) {
+          return '<button data-period="' + x[0] + '" class="' + (state.gainPeriod === x[0] ? 'active' : '') + '">' + x[1] + '</button>';
+        }).join('') + '</div>' +
+        '<div class="seg" id="gainSeg">' +
+        '<button data-mode="delta" class="' + (state.gainMode === 'delta' ? 'active' : '') + '">按增量</button>' +
+        '<button data-mode="pct" class="' + (state.gainMode === 'pct' ? 'active' : '') + '">按增幅</button></div>';
     } else if (tab === 'done') {
       tools = '<div class="seg" id="doneSeg">' +
         '<button data-sort="read" class="' + (state.doneSort === 'read' ? 'active' : '') + '">按在读</button>' +
@@ -381,6 +489,13 @@
     }
     $('listTools').innerHTML = tools;
     if (tab === 'gain') {
+      Array.prototype.forEach.call($('gainPeriodSeg').children, function (btn) {
+        btn.addEventListener('click', function () {
+          state.gainPeriod = btn.dataset.period;
+          state.shown = 100;
+          render();
+        });
+      });
       Array.prototype.forEach.call($('gainSeg').children, function (btn) {
         btn.addEventListener('click', function () {
           state.gainMode = btn.dataset.mode;
@@ -409,7 +524,17 @@
     var list = getBooks();
     var emptyEl = $('emptyState');
     var wrap = document.querySelector('#panelList .table-wrap');
-    if (!state.meta.hasDelta && tab === 'gain') {
+    if (tab === 'gain' && state.gainPeriod !== 'day' && !periodBase(state.gainPeriod).base) {
+      wrap.hidden = true;
+      $('loadMoreWrap').hidden = true;
+      emptyEl.hidden = false;
+      emptyEl.innerHTML =
+        '<h3>' + periodLabel(state.gainPeriod) + '榜需要更多历史快照</h3>' +
+        '<p>目前只有 <b>' + esc(state.meta.statDate) + '</b> 一期数据，周 / 月变动需要至少两期快照。</p>' +
+        '<p>站点每天自动采集一次；等积累到第二期后，这里会自动出现周 / 月涨幅榜。</p>';
+      return;
+    }
+    if (!state.meta.hasDelta && tab === 'gain' && state.gainPeriod === 'day') {
       wrap.hidden = true;
       $('loadMoreWrap').hidden = true;
       emptyEl.hidden = false;
@@ -426,7 +551,7 @@
       emptyEl.innerHTML = '<h3>没有符合条件的作品</h3><p>试试放宽筛选条件或清空搜索关键词。</p>';
     }
     var slice = list.slice(0, state.shown);
-    $('rankBody').innerHTML = slice.map(function (b, i) { return rowHTML(b, i + 1); }).join('');
+    $('rankBody').innerHTML = slice.map(function (b, i) { return rowHTML(b, i + 1, period); }).join('');
     $('loadMoreWrap').hidden = list.length <= state.shown;
     $('loadMore').textContent = '加载更多（已显示 ' + slice.length + ' / ' + list.length + '）';
   }
@@ -440,10 +565,11 @@
     return '<td class="c-num c-word" title="' + esc(tip) + '"><span class="num-sub-inline">' + fmtWords(b.wordNumber) + '</span></td>';
   }
 
-  function rowHTML(b, rank) {
+  function rowHTML(b, rank, period) {
     var noCls = rank <= 3 ? ' top' + rank : '';
-    var dcls = levelClass(deltaLevel(b));
-    var pcls = levelClass(pctLevel(b));
+    var pv = periodBookVals(b, period || 'day');
+    var dcls = levelClass(deltaLevelVals(pv));
+    var pcls = levelClass(pctLevelVals(pv));
     var change = rankChangeHTML(b);
 
     return '<tr data-id="' + esc(b.id) + '">' +
@@ -460,10 +586,54 @@
       '<td class="c-status"><span class="status' + (b.creationStatus === 1 ? '' : ' done') + '">' + statusText(b) + '</span></td>' +
       wordCell(b) +
       '<td class="c-num"><span class="num">' + fmtWan(b.readCount) + '</span><span class="num-sub">' + fmtInt(b.readCount) + '</span></td>' +
-      '<td class="c-num"><span class="mv ' + dcls + '">' + fmtDelta(b.delta) + '</span></td>' +
-      '<td class="c-num"><span class="mv ' + pcls + '">' + fmtPct(b.deltaPct) + '</span></td>' +
+      '<td class="c-num"><span class="mv ' + dcls + '">' + fmtDelta(pv.delta) + '</span></td>' +
+      '<td class="c-num"><span class="mv ' + pcls + '">' + fmtPct(pv.pct) + '</span></td>' +
       '<td class="c-change">' + change + '</td>' +
       '</tr>';
+  }
+
+  /* ---------- 周期变动榜（题材 / 标签共用） ---------- */
+  function catPeriodVals(c, period) {
+    if (period === 'week') return { delta: c.delta7, pct: c.delta7Pct };
+    if (period === 'month') return { delta: c.delta30, pct: c.delta30Pct };
+    var base = c.readTotal - (c.deltaTotal || 0);
+    return { delta: c.deltaTotal, pct: (c.deltaTotal != null && base > 0) ? c.deltaTotal / base * 100 : null };
+  }
+
+  function tagPeriodVals(t, period) {
+    if (period === 'week') return { delta: t.delta7, pct: t.delta7Pct };
+    if (period === 'month') return { delta: t.delta30, pct: t.delta30Pct };
+    var base = t.readTotal - (t.deltaTotal || 0);
+    return { delta: t.deltaTotal, pct: (t.deltaTotal != null && base > 0) ? t.deltaTotal / base * 100 : null };
+  }
+
+  function buildMovers(cfg) {
+    var period = cfg.period;
+    var rows = cfg.list.map(function (x) {
+      var v = cfg.vals(x, period);
+      return { x: x, delta: v.delta, pct: v.pct };
+    }).filter(function (r) { return r.delta != null; });
+    var gain = rows.slice().sort(function (a, b) { return b.delta - a.delta; }).slice(0, 5);
+    var drop = rows.filter(function (r) { return r.delta < 0; })
+      .sort(function (a, b) { return a.delta - b.delta; }).slice(0, 5);
+
+    function col(title, arr, emptyTxt) {
+      return '<div class="mover-col"><h5>' + title + '</h5>' + (arr.length ? arr.map(function (r, i) {
+        return '<div class="mover-row" data-' + cfg.attr + '="' + esc(cfg.key(r.x)) + '">' +
+          '<span class="mover-rank">' + (i + 1) + '</span>' +
+          '<span class="mover-name" title="' + esc(cfg.name(r.x)) + '">' + esc(cfg.name(r.x)) + '</span>' +
+          '<span class="mv ' + levelClass(relLevel(r.delta, cfg.read(r.x))) + '">' + fmtDelta(r.delta) + '</span>' +
+          '<span class="mover-pct ' + deltaClass(r.delta) + '">' + fmtPct(r.pct) + '</span>' +
+          '</div>';
+      }).join('') : '<div class="mover-empty">' + emptyTxt + '</div>') + '</div>';
+    }
+
+    var seg = '<div class="seg" id="' + cfg.segId + '">' + [['day', '日'], ['week', '周'], ['month', '月']].map(function (x) {
+      return '<button data-period="' + x[0] + '" class="' + (period === x[0] ? 'active' : '') + '">' + x[1] + '</button>';
+    }).join('') + '</div>';
+    return '<div class="movers-head"><div><div class="movers-title">' + esc(cfg.title) + '</div>' +
+      '<div class="movers-sub">' + esc(periodSubtitle(period)) + '</div></div>' + seg + '</div>' +
+      '<div class="movers-cols">' + col('上涨最多', gain, '暂无数据') + col('下跌最多', drop, '没有下跌的' + cfg.unit) + '</div>';
   }
 
   /* ---------- 题材分类榜 ---------- */
@@ -471,19 +641,32 @@
     var cats = state.categories.filter(function (c) {
       return state.channel === 'all' || c.channel === state.channel;
     });
+    var period = state.catPeriod;
+    $('catMovers').innerHTML = buildMovers({
+      title: '题材' + periodName(period) + '变动榜',
+      period: period, segId: 'catPeriodSeg', attr: 'key', unit: '题材',
+      list: cats,
+      vals: catPeriodVals,
+      key: function (c) { return c.channel + '|' + c.categoryId; },
+      name: function (c) { return (c.channel === 'male' ? '男·' : '女·') + c.categoryName; },
+      read: function (c) { return c.readTotal; }
+    });
     $('catGrid').innerHTML = cats.map(function (c) {
       var key = c.channel + '|' + c.categoryId;
-      var deltaTxt = (state.meta.hasDelta && c.deltaTotal != null)
-        ? '<span class="mv ' + levelClass(relLevel(c.deltaTotal, c.readTotal)) + '">' + fmtDelta(c.deltaTotal) + '</span>' : '—';
+      var cv = catPeriodVals(c, period);
+      var deltaTxt = cv.delta != null
+        ? '<span class="mv ' + levelClass(relLevel(cv.delta, c.readTotal)) + '">' + fmtDelta(cv.delta) + '</span>' +
+          (cv.pct != null ? ' <span class="mover-pct ' + deltaClass(cv.delta) + '">' + fmtPct(cv.pct) + '</span>' : '')
+        : '—';
       var tagChips = (c.topTags || []).slice(0, 4).map(function (t) {
         return '<span class="mini-tag">' + esc(t.name) + '</span>';
       }).join('');
-      var newTxt = state.meta.hasDelta ? (' · 新上榜 ' + (c.listedNow || 0) + ' 本') : '';
+      var newTxt = (c.listedNow ? (' · 新上榜 ' + c.listedNow + ' 本') : '');
       return '<button class="cat-card' + (state.catSel === key ? ' active' : '') + '" data-key="' + esc(key) + '">' +
         '<div class="cat-card-top"><h4>' + esc(c.categoryName) + '</h4>' +
           '<span class="chip ' + (c.channel === 'male' ? 'chip-male' : 'chip-female') + '">' + (c.channel === 'male' ? '男频' : '女频') + '</span></div>' +
         '<div class="cat-total">' + fmtWan(c.readTotal) + '<small>总在读</small></div>' +
-        '<div class="cat-meta">' + c.count + ' 本（新书 ' + c.newCount + '）· 均 ' + fmtWan(Math.round(c.readTotal / c.count)) + '<br>较上期 ' + deltaTxt + newTxt + '</div>' +
+        '<div class="cat-meta">' + c.count + ' 本（新书 ' + c.newCount + '）· 均 ' + fmtWan(Math.round(c.readTotal / c.count)) + '<br>' + periodCompareLabel(period) + ' ' + deltaTxt + newTxt + '</div>' +
         sparkline(c.history, c.channel === 'male' ? '#1e5fa8' : '#a83a63') +
         (tagChips ? '<div class="cat-tags">' + tagChips + '</div>' : '') +
         '<div class="cat-top">榜首：' + esc(c.topBook ? c.topBook.title : '—') + '</div>' +
@@ -601,7 +784,7 @@
 
   function renderTags() {
     var tools = '<div class="seg" id="tagSortSeg">' +
-      [['read', '按在读'], ['delta', '按日增'], ['count', '按本数'], ['avg', '按均读']].map(function (x) {
+      [['read', '按在读'], ['delta', '按日增'], ['wdelta', '按周增'], ['mdelta', '按月增'], ['count', '按本数'], ['avg', '按均读']].map(function (x) {
         return '<button data-sort="' + x[0] + '" class="' + (state.tagSort === x[0] ? 'active' : '') + '">' + x[1] + '</button>';
       }).join('') + '</div>';
     $('tagTools').innerHTML = tools;
@@ -614,21 +797,38 @@
     var box = $('tagGrid');
     box.innerHTML = '<div class="empty" style="grid-column:1/-1"><p>加载中…</p></div>';
     loadTags().then(function (d) {
-      var list = (d[state.channel] || []).slice();
-      var cov = d.taggedBooks, tot = d.totalBooks;
+      var allList = (d[state.channel] || []).slice();
+      var list = allList.slice();
+      var tp = state.tagPeriod;
+      var chName = state.channel === 'all' ? '全部频道' : (state.channel === 'male' ? '男频' : '女频');
+      $('tagMovers').innerHTML = buildMovers({
+        title: (state.channel === 'all' ? '' : chName + ' · ') + '标签' + periodName(tp) + '变动榜',
+        period: tp, segId: 'tagPeriodSeg', attr: 'tag', unit: '标签',
+        list: allList,
+        vals: tagPeriodVals,
+        key: function (t) { return t.name; },
+        name: function (t) { return t.name; },
+        read: function (t) { return t.readTotal; }
+      });
       var flt = d.filter || { minCount: 5, minRead: 3000000, hidden: {} };
       var hiddenN = (flt.hidden && flt.hidden[state.channel]) || 0;
       var filterTxt = hiddenN > 0
         ? '已省略 <b>' + hiddenN + '</b> 个冷门标签（本数 &lt; ' + flt.minCount + ' 或 在读合计 &lt; ' + fmtWan(flt.minRead) + '）。'
         : '';
+      var covObj = (d.coverage && d.coverage[state.channel]) || { tagged: d.taggedBooks, total: d.totalBooks, share: 0, tags: allList.length };
+      var cov = covObj.tagged, tot = covObj.total;
       var coverTxt = cov < tot
-        ? '<b>标签采集进行中：</b>已采集 ' + fmtInt(cov) + ' / ' + fmtInt(tot) + ' 本（优先覆盖在读最高的作品），剩余作品会陆续补齐；当前标签合计只反映已采集部分，仅供看结构，不代表全站总量。'
-        : '<b>已覆盖全部 ' + fmtInt(tot) + ' 本作品</b>：标签合计 = 所有带该标签作品的在读之和（一本书可以同时带多个标签，所以各标签合计会大于全站在读）。';
+        ? '<b>' + chName + ' · 标签采集进行中：</b>已采集 ' + fmtInt(cov) + ' / ' + fmtInt(tot) + ' 本（' + covObj.share + '%，优先覆盖在读最高的作品），当前列出 ' + allList.length + ' 个标签；剩余作品会陆续补齐，当前标签合计只反映已采集部分，仅供看结构。'
+        : '<b>' + chName + ' · 已覆盖全部 ' + fmtInt(tot) + ' 本作品</b>：共 ' + allList.length + ' 个标签；标签合计 = 所有带该标签作品的在读之和（一本书可以同时带多个标签，所以各标签合计会大于全站在读）。';
       $('tagCoverage').innerHTML = coverTxt + ' ' + filterTxt;
       var q = state.q.trim().toLowerCase();
       if (q) list = list.filter(function (t) { return t.name.toLowerCase().indexOf(q) >= 0; });
       if (state.tagSort === 'delta') {
         list.sort(function (a, b) { return (b.deltaTotal || -Infinity) - (a.deltaTotal || -Infinity) || b.readTotal - a.readTotal; });
+      } else if (state.tagSort === 'wdelta') {
+        list.sort(function (a, b) { return (b.delta7 || -Infinity) - (a.delta7 || -Infinity) || b.readTotal - a.readTotal; });
+      } else if (state.tagSort === 'mdelta') {
+        list.sort(function (a, b) { return (b.delta30 || -Infinity) - (a.delta30 || -Infinity) || b.readTotal - a.readTotal; });
       } else if (state.tagSort === 'count') {
         list.sort(function (a, b) { return b.count - a.count || b.readTotal - a.readTotal; });
       } else if (state.tagSort === 'avg') {
@@ -642,11 +842,15 @@
         return;
       }
       box.innerHTML = list.map(function (t) {
-        var deltaTxt = t.deltaTotal == null ? '—' : '<span class="mv ' + levelClass(relLevel(t.deltaTotal, t.readTotal)) + '">' + fmtDelta(t.deltaTotal) + '</span>';
+        var tv = tagPeriodVals(t, tp);
+        var cntD = tp === 'week' ? t.delta7Count : tp === 'month' ? t.delta30Count : null;
+        var deltaTxt = tv.delta == null ? '—' : '<span class="mv ' + levelClass(relLevel(tv.delta, t.readTotal)) + '">' + fmtDelta(tv.delta) + '</span>' +
+          (tv.pct != null ? ' <span class="mover-pct ' + deltaClass(tv.delta) + '">' + fmtPct(tv.pct) + '</span>' : '') +
+          (cntD != null && cntD !== 0 ? ' <span class="mover-pct ' + deltaClass(cntD) + '">本数' + fmtDelta(cntD) + '</span>' : '');
         return '<button class="tag-card' + (state.tagSel === t.name ? ' active' : '') + '" data-tag="' + esc(t.name) + '" title="' + esc(t.desc || '') + '">' +
           '<div class="tag-card-top"><h4>' + esc(t.name) + '</h4><span class="tag-cnt">' + t.count + ' 本</span></div>' +
           '<div class="tag-total">' + fmtWan(t.readTotal) + '<small>在读合计</small></div>' +
-          '<div class="tag-meta">均 ' + fmtWan(t.avgRead) + ' · 较上期 ' + deltaTxt + (state.meta.hasDelta ? ' · 新上榜 ' + (t.newCount || 0) : '') + '</div>' +
+          '<div class="tag-meta">均 ' + fmtWan(t.avgRead) + ' · ' + periodCompareLabel(tp) + ' ' + deltaTxt + (t.newCount ? ' · 新上榜 ' + t.newCount : '') + '</div>' +
           '<div class="tag-top">代表：' + esc(t.topBooks && t.topBooks[0] ? t.topBooks[0].title : '—') + '</div>' +
           '</button>';
       }).join('');
@@ -725,38 +929,184 @@
       }).join('') + '</tbody></table></div>';
   }
 
+  var ANA_CH_NAMES = { all: '全部频道', male: '男频', female: '女频' };
+
+  function anaSection(title, desc, body) {
+    return '<div class="ana-section"><div class="ana-head"><h3>' + title + '</h3><p>' + desc + '</p></div>' + body + '</div>';
+  }
+
+  function statCards(cards) {
+    return '<div class="ana-cards">' + cards.map(function (c) {
+      return '<div class="ana-card"><div class="ana-card-val">' + c.v + '</div><div class="ana-card-label">' + c.l + '</div></div>';
+    }).join('') + '</div>';
+  }
+
+  function overTable(rule) {
+    return '<div class="table-wrap"><table class="rank-table pat-table"><thead><tr>' +
+      '<th>书名</th><th>作者</th><th class="c-num">字数（含标点）</th><th class="c-num">在读</th><th>频道</th>' +
+      '</tr></thead><tbody>' + rule.over.map(function (b) {
+        return '<tr data-id="' + esc(b.id) + '"><td><span class="word-link" data-word="' + esc(b.title) + '">' + esc(b.title) + '</span></td>' +
+          '<td>' + esc(b.author || '—') + '</td><td class="c-num"><span class="mv down">' + b.len + '</span></td>' +
+          '<td class="c-num">' + fmtWan(b.readCount) + '</td>' +
+          '<td><span class="chip ' + (b.channel === 'male' ? 'chip-male' : 'chip-female') + '">' + (b.channel === 'male' ? '男频' : '女频') + '</span></td></tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+
+  function memeTable(list, showChannel) {
+    return '<div class="table-wrap"><table class="rank-table pat-table meme-table"><thead><tr>' +
+      '<th>热梗 / 词</th><th>分类</th><th class="c-num">书名</th><th class="c-num">简介</th><th class="c-num">合计本数</th>' +
+      '<th class="c-num">覆盖在读</th><th class="c-num">均读</th><th class="c-num">相对大盘</th>' +
+      (showChannel ? '<th class="c-num">男频</th><th class="c-num">女频</th>' : '') + '<th>示例作品</th></tr></thead><tbody>' +
+      list.map(function (x) {
+        var liftCls = x.lift >= 1.05 ? 'up' : x.lift <= 0.95 ? 'down' : 'flat';
+        var ex = (x.examples || [])[0];
+        return '<tr><td><span class="word-link" data-word="' + esc(x.w) + '">' + esc(x.w) + '</span></td>' +
+          '<td><span class="chip chip-cat">' + esc(x.cat) + '</span></td>' +
+          '<td class="c-num">' + fmtInt(x.titleCount) + '</td><td class="c-num">' + fmtInt(x.abstractCount) + '</td>' +
+          '<td class="c-num"><b>' + fmtInt(x.count) + '</b></td><td class="c-num">' + fmtWan(x.readTotal) + '</td>' +
+          '<td class="c-num">' + fmtWan(x.avgRead) + '</td><td class="c-num"><span class="' + liftCls + '">×' + x.lift.toFixed(2) + '</span></td>' +
+          (showChannel ? '<td class="c-num">' + fmtInt(x.maleCount || 0) + '</td><td class="c-num">' + fmtInt(x.femaleCount || 0) + '</td>' : '') +
+          '<td>' + (ex ? '<button class="link-btn meme-ex" data-id="' + esc(ex.id) + '">' + esc(ex.title) + '</button>' : '—') + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+
+  function trendTable(data) {
+    function col(list, cls, label) {
+      if (!list || !list.length) return '<div class="trend-col"><h4>' + label + '</h4><div class="trend-empty">暂无显著变化</div></div>';
+      return '<div class="trend-col"><h4>' + label + '</h4>' + list.map(function (x) {
+        return '<div class="trend-row"><button class="word-link" data-word="' + esc(x.w) + '">' + esc(x.w) + '</button>' +
+          '<span class="trend-nums">本期 ' + fmtInt(x.cur) + ' · 上期 ' + fmtInt(x.base) + ' · ' +
+          '<span class="' + deltaClass(x.delta) + '">' + (x.delta > 0 ? '+' : '') + x.delta + ' 本</span></span></div>';
+      }).join('') + '</div>';
+    }
+    return '<div class="trend-cols">' + col(data.rising, 'up', '上升最快') + col(data.falling, 'down', '下降最快') + '</div>';
+  }
+
+  function wordsTitleHTML(d, ch) {
+    var t = d.title[ch];
+    if (!t) return '<div class="empty"><p>暂无数据</p></div>';
+    var f = t.filters || {};
+    var fTitle = f.titleHot || { minCount: 20, minLift: 0.5, dropped: 0 };
+    var fPrefix = f.prefix || { minCount: 10, minLift: 0.6, dropped: 0 };
+    var fCatchy = f.catchy || { minScore: 8.5, dropped: 0 };
+    var rule = t.lengthRule || { limit: 15, total: t.totalBooks, avgLen: 0, withinCount: 0, withinShare: 0, overCount: 0, over: [] };
+    var html = '<div class="ana-chline">' + ANA_CH_NAMES[ch] + '：' + fmtInt(t.totalBooks) + ' 本作品 · 平均在读 ' + fmtWan(t.overallAvgRead) + '</div>';
+    html += statCards([
+      { v: rule.avgLen + ' 字', l: '书名平均字数（含标点）' },
+      { v: rule.withinShare + '%', l: '≤' + rule.limit + ' 字占比（' + fmtInt(rule.withinCount) + ' 本）' },
+      { v: rule.overCount + ' 本', l: '超过 ' + rule.limit + ' 字的作品' }
+    ]);
+    if (rule.overCount) {
+      html += anaSection('超过 ' + rule.limit + ' 字的作品（' + rule.overCount + ' 本）',
+        '番茄书名上限为含标点不超过 ' + rule.limit + ' 个字；以下作品超出上限，供排查参考。', overTable(rule));
+    }
+    html += anaSection('书名热词 Top ' + t.hot.length,
+      '数字为出现该词的作品数；点击任意词直接搜索相关作品。统计口径：' + ANA_CH_NAMES[ch] + ' ' + fmtInt(t.totalBooks) + ' 本，平均在读 ' + fmtWan(t.overallAvgRead) + '。只保留出现 ≥ ' + fTitle.minCount + ' 本且平均在读不低于大盘 ' + fTitle.minLift + ' 倍的词，已省略 ' + fmtInt(fTitle.dropped) + ' 个冷门/低热度候选词。',
+      hotChips(t.hot));
+    html += anaSection('书名写法特征 vs 平均在读',
+      '“相对大盘”= 该写法作品的平均在读 ÷ 本频道平均在读，大于 1 表示这类书名平均更吃香（只是相关性，不代表因果）。',
+      patternTable(t.patterns) + '<div class="ana-sub">书名长度分布（含标点）</div>' + lenTable(t.lengthDist));
+    html += anaSection('书名冒号前缀 Top ' + t.prefix.length,
+      '“前缀：钩子”结构里，冒号前最常出现的设定词；只保留出现 ≥ ' + fPrefix.minCount + ' 本且平均在读不低于大盘 ' + fPrefix.minLift + ' 倍的前缀。',
+      hotChips(t.prefix));
+    html += anaSection('网感榜（规则打分）',
+      '按“冒号结构、疑问/反问、第二人称、反转反差、数字量化、感叹号、网感词、口语开场、长度适中”等规则累加得分，限定在读 ≥ 2 万；只展示网感分 ≥ ' + fCatchy.minScore + ' 的前 ' + t.catchy.length + ' 条（已省略 ' + fmtInt(fCatchy.dropped) + ' 条分数较低的作品）。',
+      '<div class="catchy-list">' + t.catchy.map(function (x, i) {
+        return '<div class="catchy-item" data-id="' + esc(x.id) + '">' +
+          '<div class="catchy-rank">' + (i + 1) + '</div>' +
+          '<div class="catchy-main"><div class="catchy-title">' + esc(x.title) + '</div>' +
+          '<div class="catchy-meta"><span class="chip ' + (x.channel === 'male' ? 'chip-male' : 'chip-female') + '">' + (x.channel === 'male' ? '男频' : '女频') + '</span>' +
+          '<span class="chip chip-cat">' + esc(x.categoryName) + '</span><span class="catchy-read">在读 ' + fmtWan(x.readCount) + '</span></div>' +
+          '<div class="catchy-reasons">' + x.reasons.map(function (r) { return '<span class="reason">' + esc(r) + '</span>'; }).join('') + '</div></div>' +
+          '<div class="catchy-score">' + x.score.toFixed(1) + '<small>网感分</small></div></div>';
+      }).join('') + '</div>');
+    return html;
+  }
+
+  function wordsAbstractHTML(d, ch) {
+    var a = d.abstract[ch];
+    if (!a) return '<div class="empty"><p>暂无数据</p></div>';
+    var f = (a.filters && a.filters.abstractHot) || { minCount: 300, minLift: 0.7, dropped: 0 };
+    var html = '<div class="ana-chline">' + ANA_CH_NAMES[ch] + '：' + fmtInt(a.totalBooks) + ' 本作品 · 平均在读 ' + fmtWan(a.overallAvgRead) + '</div>';
+    html += statCards([
+      { v: fmtInt(a.abstractBooks), l: '有简介的作品' },
+      { v: a.avgLen + ' 字', l: '简介平均长度' },
+      { v: a.hot.length + ' 个', l: '简介热词' }
+    ]);
+    html += anaSection('简介热词 Top ' + a.hot.length,
+      '从' + ANA_CH_NAMES[ch] + '作品简介中统计的高频词，可看出简介里最常出现的设定与钩子；只保留出现 ≥ ' + f.minCount + ' 本且平均在读不低于大盘 ' + f.minLift + ' 倍的词，已省略 ' + fmtInt(f.dropped) + ' 个候选词。点击任意词直接搜索相关作品。',
+      hotChips(a.hot));
+    html += anaSection('简介写法特征 vs 平均在读',
+      '简介平均长度 ' + fmtInt(a.avgLen) + ' 字；“相对大盘”= 该类简介作品平均在读 ÷ 本频道平均在读（相关性，不代表因果）。',
+      patternTable(a.patterns) + '<div class="ana-sub">简介长度分布</div>' + lenTable(a.lengthDist));
+    return html;
+  }
+
+  function wordsMemesHTML(d, ch) {
+    var list = d.memes[ch] || [];
+    var dict = d.memeDict || [];
+    var html = '<div class="ana-chline">' + ANA_CH_NAMES[ch] + '：' + fmtInt((d.channels[ch] || {}).totalBooks || d.totalBooks) + ' 本作品</div>';
+    var dictHtml = '<div class="meme-dict">' + dict.map(function (g) {
+      return '<div class="meme-cat"><b>' + esc(g.cat) + '</b><span>' + esc(g.words.join(' / ')) + '</span></div>';
+    }).join('') + '</div>';
+    if (!list.length) {
+      html += anaSection('热梗榜', '当前频道没有命中词库的作品。', '');
+      return html;
+    }
+    html += anaSection('热梗 / 网感词 Top ' + list.length,
+      '用内置网文热梗词库扫描书名 + 简介：出现本数按“一本书只计一次”；“相对大盘”= 带该词作品平均在读 ÷ 本频道平均在读。词库分类见下方，可继续扩充。',
+      '<div class="ana-sub">热词速览（点击搜索）</div>' + hotChips(list.slice(0, 24)) +
+      '<div class="ana-sub">词库分类</div>' + dictHtml +
+      '<div class="ana-sub">明细表</div>' + memeTable(list, ch === 'all'));
+    return html;
+  }
+
+  function wordsTrendsHTML(d, ch) {
+    var pkey = state.wordsPeriod || 'week';
+    var p = (d.periods && d.periods[pkey]) || { base: null, days: 0 };
+    var seg = '<div class="ana-bar ana-bar-sub"><div class="seg" id="wordsPeriodSeg">' +
+      [['week', '周度'], ['month', '月度']].map(function (x) {
+        return '<button data-wperiod="' + x[0] + '" class="' + (pkey === x[0] ? 'active' : '') + '">' + x[1] + '</button>';
+      }).join('') + '</div><span class="ana-tip">' +
+      (p.base ? '对比基准 ' + esc(p.base) + '（' + p.days + ' 天前）' : '暂无可对比的历史快照') + '</span></div>';
+    if (!p.base) {
+      return seg + '<div class="empty"><h3>还需要更多历史快照</h3><p>周 / 月热词风向需要至少两期快照对比。当前只有 1 期（' + esc(d.statDate) + '），GitHub Actions 每天会自动积累，之后这里会自动出现书名与简介热词的“上升最快 / 下降最快”。每日词频已开始记录到 word_daily 表，后续会越来越准。</p></div>';
+    }
+    var tr = (d.trends && d.trends[ch] && d.trends[ch][pkey]) || {};
+    var t = tr.title || { available: false, rising: [], falling: [] };
+    var a = tr.abstract || { available: false, rising: [], falling: [] };
+    var html = seg + '<div class="ana-chline">' + ANA_CH_NAMES[ch] + '：自动对比基准日快照书单与本期书单的 n-gram 出现本数，已过滤虚词与子串，只展示变化 ≥ 3 本的词。</div>';
+    if (!t.available) {
+      html += '<div class="empty"><h3>暂无可对比数据</h3><p>' + esc(t.reason || '需要更多历史快照') + '</p></div>';
+    } else {
+      html += anaSection('书名热词' + (pkey === 'week' ? '周度' : '月度') + '变化', '上升 / 下降最多各 15 个，点击词搜索相关作品。', trendTable(t));
+      html += anaSection('简介热词' + (pkey === 'week' ? '周度' : '月度') + '变化', '上升 / 下降最多各 15 个，点击词搜索相关作品。', trendTable(a));
+    }
+    html += '<div class="ana-tip" style="margin-top:4px">标签与题材的周 / 月变动榜在「标签大盘」「题材分类榜」页面顶部。</div>';
+    return html;
+  }
+
   function renderWords() {
     var box = $('wordsBody');
-    if (box.getAttribute('data-loaded') === '1') return;
-    box.innerHTML = '<div class="empty"><p>加载中…</p></div>';
-    loadWords().then(function (d) {
-      box.setAttribute('data-loaded', '1');
-      var t = d.title, a = d.abstract;
-      var f = d.filters || {};
-      var fTitle = f.titleHot || { minCount: 20, minLift: 0.5, dropped: 0 };
-      var fPrefix = f.prefix || { minCount: 10, minLift: 0.6, dropped: 0 };
-      var fCatchy = f.catchy || { minScore: 8.5, dropped: 0 };
-      var fAbs = f.abstractHot || { minCount: 300, minLift: 0.7, dropped: 0 };
-      var html = '';
-      html += '<div class="ana-section"><div class="ana-head"><h3>书名热词 Top ' + t.hot.length + '</h3><p>数字为出现该词的作品数；点击任意词直接搜索相关作品。统计口径：全部 ' + fmtInt(d.totalBooks) + ' 本，大盘平均在读 ' + fmtWan(d.overallAvgRead) + '。只保留出现 ≥ ' + fTitle.minCount + ' 本且平均在读不低于大盘 ' + fTitle.minLift + ' 倍的词，已省略 ' + fmtInt(fTitle.dropped) + ' 个冷门/低热度候选词。</p></div>' + hotChips(t.hot) + '</div>';
-      html += '<div class="ana-section"><div class="ana-head"><h3>书名写法特征 vs 平均在读</h3><p>“相对大盘”= 该写法作品的平均在读 ÷ 全站平均在读，大于 1 表示这类书名平均更吃香（只是相关性，不代表因果）。</p></div>' + patternTable(t.patterns) + '<div class="ana-sub">书名长度分布</div>' + lenTable(t.lengthDist) + '</div>';
-      html += '<div class="ana-section"><div class="ana-head"><h3>网感榜（规则打分）</h3><p>按“冒号结构、疑问/反问、第二人称、反转反差、数字量化、感叹号、网感词、口语开场、长度适中”等规则累加得分，限定在读 ≥ 2 万；只展示网感分 ≥ ' + fCatchy.minScore + ' 的前 ' + t.catchy.length + ' 条（已省略 ' + fmtInt(fCatchy.dropped) + ' 条分数较低的作品）。分数高 = 更像爆款书名写法，命中理由写在下面，可当仿写模板。</p></div><div class="catchy-list">' +
-        t.catchy.map(function (x, i) {
-          return '<div class="catchy-item" data-id="' + esc(x.id) + '">' +
-            '<div class="catchy-rank">' + (i + 1) + '</div>' +
-            '<div class="catchy-main"><div class="catchy-title">' + esc(x.title) + '</div>' +
-            '<div class="catchy-meta"><span class="chip ' + (x.channel === 'male' ? 'chip-male' : 'chip-female') + '">' + (x.channel === 'male' ? '男频' : '女频') + '</span>' +
-            '<span class="chip chip-cat">' + esc(x.categoryName) + '</span><span class="catchy-read">在读 ' + fmtWan(x.readCount) + '</span></div>' +
-            '<div class="catchy-reasons">' + x.reasons.map(function (r) { return '<span class="reason">' + esc(r) + '</span>'; }).join('') + '</div></div>' +
-            '<div class="catchy-score">' + x.score.toFixed(1) + '<small>网感分</small></div></div>';
-        }).join('') + '</div></div>';
-      html += '<div class="ana-section"><div class="ana-head"><h3>书名冒号前缀 Top ' + t.prefix.length + '</h3><p>“前缀：钩子”结构里，冒号前最常出现的设定词；只保留出现 ≥ ' + fPrefix.minCount + ' 本且平均在读不低于大盘 ' + fPrefix.minLift + ' 倍的前缀。</p></div>' + hotChips(t.prefix) + '</div>';
-      html += '<div class="ana-section"><div class="ana-head"><h3>简介热词 Top ' + a.hot.length + '</h3><p>从全部作品简介中统计的高频词，可看出简介里最常出现的设定与钩子；只保留出现 ≥ ' + fAbs.minCount + ' 本且平均在读不低于大盘 ' + fAbs.minLift + ' 倍的词。</p></div>' + hotChips(a.hot) + '</div>';
-      html += '<div class="ana-section"><div class="ana-head"><h3>简介写法特征 vs 平均在读</h3><p>简介平均长度 ' + fmtInt(a.avgLen) + ' 字。</p></div>' + patternTable(a.patterns) + '<div class="ana-sub">简介长度分布</div>' + lenTable(a.lengthDist) + '</div>';
-      box.innerHTML = html;
-    }).catch(function () {
-      box.innerHTML = '<div class="empty"><p>热词数据加载失败</p></div>';
+    Array.prototype.forEach.call($('wordsChannelSeg').children, function (b) {
+      b.classList.toggle('active', b.dataset.wch === state.wordsChannel);
     });
+    Array.prototype.forEach.call($('wordsSubSeg').children, function (b) {
+      b.classList.toggle('active', b.dataset.wsub === state.wordsSub);
+    });
+    if (!state.wordsData) {
+      box.innerHTML = '<div class="empty"><p>加载中…</p></div>';
+      loadWords().then(function (d) { state.wordsData = d; renderWords(); }).catch(function () {
+        box.innerHTML = '<div class="empty"><p>文本分析数据加载失败</p></div>';
+      });
+      return;
+    }
+    var d = state.wordsData;
+    var ch = state.wordsChannel || 'all';
+    if (state.wordsSub === 'abstract') box.innerHTML = wordsAbstractHTML(d, ch);
+    else if (state.wordsSub === 'memes') box.innerHTML = wordsMemesHTML(d, ch);
+    else if (state.wordsSub === 'trends') box.innerHTML = wordsTrendsHTML(d, ch);
+    else box.innerHTML = wordsTitleHTML(d, ch);
   }
 
   /* ---------- 渠道榜：起点 / 七猫 / 热搜 ---------- */
@@ -819,21 +1169,53 @@
     return l || '';
   }
 
+  function renderQdShouding(sd) {
+    var box = $('qdShouding');
+    if (!sd || !sd.items || !sd.items.length) {
+      box.hidden = true;
+      box.innerHTML = '';
+      return;
+    }
+    box.hidden = false;
+    var itemsHtml = sd.items.map(function (x, i) {
+      var dlt = '';
+      if (x.shoudingDelta != null && x.shoudingDelta !== 0) {
+        dlt = '<span class="mv ' + levelClass(valueLevel(x.shoudingDelta, x.prevShouding)) + '">' + fmtDelta(x.shoudingDelta) + '</span>';
+      } else if (x.isNew && sd.hasDelta) {
+        dlt = '<span class="badge-new">新上榜</span>';
+      }
+      return '<div class="qd-sd-item">' +
+        '<span class="qd-sd-rank' + (i < 3 ? ' top' + (i + 1) : '') + '">' + (x.rank != null ? x.rank : i + 1) + '</span>' +
+        '<div class="qd-sd-main"><div class="qd-sd-name" title="' + esc(x.title) + '">' + esc(x.title) + '</div>' +
+          '<div class="qd-sd-author">' + esc(x.author || '') + '</div></div>' +
+        '<div class="qd-sd-num"><b>' + fmtInt(x.shouding) + '</b><small>首订</small>' + dlt + '</div>' +
+        '</div>';
+    }).join('');
+    box.innerHTML = '<div class="qd-sd-head">' +
+      '<div><span class="qd-sd-title">起点首订榜</span><span class="qd-sd-date">' + esc(sd.listDate || sd.statDate || '') + '</span></div>' +
+      '<a class="qd-sd-src" href="https://www.qidiantu.com/" target="_blank" rel="noopener">来源：第三方「起点图」qidiantu.com →</a>' +
+      '</div>' +
+      '<div class="qd-sd-list">' + itemsHtml + '</div>' +
+      '<div class="qd-sd-note">完整首订榜已迁移至微信小程序「起点数据图」，其网页端暂停服务只保留 Top3，无法自动获取完整榜；首订 / 收订比也不是起点官方公开数据，本站仅展示公开 Top3 并附新书榜的公开收藏 / 粉丝数据。</div>';
+  }
+
   function renderMulti() {
     var d = state.multiData;
+    var site = state.site;
+    $('multiTitle').textContent = SITE_NAMES[site] + (site === 'hot' ? '' : '榜单');
+    $('multiDesc').textContent = site === 'qidian'
+      ? '起点中文网公开榜单：三江新书、月票、推荐、阅读、畅销、新书、更新、签约、书友、新人，以及第三方公开的起点首订 Top3 与新书收藏 / 粉丝。各榜每日更新。'
+      : site === 'qimao'
+      ? '七猫中文网公开排行榜：男 / 女频道 × 大热 / 新书 / 完结 / 收藏 / 更新 × 日榜 / 月榜，含热度与排名变化。'
+      : '抖音热搜、百度实时热搜、今日头条热榜，含热度、排名变化与标签。';
     $('multiCoverage').innerHTML = '<div class="mc-title">渠道覆盖</div><div class="mc-list">' +
       MULTI_COVERAGE.map(function (c) {
         return '<span class="mc-item ' + (c.ok ? 'ok' : 'no') + '" title="' + esc(c.note) + '">' +
           (c.ok ? '✓ ' : '— ') + esc(c.name) +
           (c.ok ? '' : '<small>' + esc(c.note.split('（')[0]) + '</small>') + '</span>';
       }).join('') + '</div>';
-
-    var chans = [
-      { key: 'qidian', label: '起点中文网' },
-      { key: 'qimao', label: '七猫中文网' },
-      { key: 'hot', label: '热搜榜' }
-    ];
-    $('multiChannelSeg').innerHTML = multiSeg(chans, state.multiChannel, 'mch');
+    $('qdShouding').hidden = true;
+    $('qdShouding').innerHTML = '';
 
     var ctrl = $('multiControls'), head = $('multiHead'), body = $('multiBody');
     var empty = $('multiEmpty'), wrap = $('multiTableWrap'), note = $('multiNote');
@@ -849,7 +1231,7 @@
       note.textContent = '';
       showEmpty('<p>加载中…</p>');
       loadMulti().then(function () {
-        if (state.tab === 'multi') renderMulti();
+        if (state.site !== 'fanqie') renderMulti();
       }).catch(function () {
         showEmpty('<h3>渠道榜数据加载失败</h3><p>请刷新页面重试。</p>');
       });
@@ -862,6 +1244,7 @@
     /* ---- 起点 ---- */
     if (state.multiChannel === 'qidian') {
       var sec = d.qidian;
+      renderQdShouding(sec && sec.shouding);
       var boards = (sec && sec.boards) || [];
       if (!boards.length) {
         ctrl.innerHTML = ''; note.textContent = '';
@@ -874,11 +1257,14 @@
           return '<button data-qdboard="' + esc(b.key) + '" class="' + (b.key === state.multiBoard ? 'active' : '') + '">' + esc(b.name) + '</button>';
         }).join('') + '</div></div>';
       var board = boards.filter(function (b) { return b.key === state.multiBoard; })[0];
+      var showQdStats = board.key === 'newbook' && board.items.some(function (x) { return x.collectCount != null; });
       note.textContent = (board.statDate && sec.statDate && board.statDate !== sec.statDate ? '（该榜本期未抓到，显示最近一期）' : '') +
-        multiNoteText(board, '起点中文网') + ' 当前：' + board.name + ' — ' + board.desc + '。';
+        multiNoteText(board, '起点中文网') + ' 当前：' + board.name + ' — ' + board.desc + '。' +
+        (showQdStats ? ' 收藏 / 粉丝 / 月票取自起点书籍页公开数据；首订 / 收订比起点未公开，见上方首订榜 Top3。' : '');
       var showMetric = !!board.metric, showDelta = !!board.hasValue;
       head.innerHTML = '<tr><th class="c-rank">排名</th><th class="c-book">作品</th><th class="c-cat">分类</th>' +
         '<th class="c-num c-word">字数</th>' +
+        (showQdStats ? '<th class="c-num">收藏</th><th class="c-num">粉丝</th>' : '') +
         (showMetric ? '<th class="c-num">' + esc(board.metric) + '</th>' : '') +
         (showDelta ? '<th class="c-num c-delta">较上期</th>' : '') +
         '<th class="c-change c-delta">排名变化</th></tr>';
@@ -894,11 +1280,15 @@
           var mtxt = x.scoreText || (x.scoreValue != null ? fmtWan(x.scoreValue) : '—');
           metricCell = '<td class="c-num"><span class="' + (showDelta ? 'num' : 'num-sub-inline') + '">' + esc(mtxt) + '</span></td>';
         }
+        var statCells = showQdStats
+          ? '<td class="c-num"><span class="num-sub-inline">' + fmtInt(x.collectCount) + '</span></td>' +
+            '<td class="c-num"><span class="num-sub-inline">' + fmtInt(x.fansCount) + '</span></td>'
+          : '';
         return '<tr>' + multiRankCell(x, i) +
           multiBookCell(x, x.author) +
           '<td class="c-cat">' + (x.category ? '<span class="chip chip-cat">' + esc(x.category) + '</span>' : '—') + '</td>' +
           '<td class="c-num c-word"><span class="num-sub-inline">' + fmtWords(x.wordNumber) + '</span></td>' +
-          metricCell +
+          statCells + metricCell +
           (showDelta ? multiDeltaCell(x.scoreDelta, x.prevScoreValue) : '') +
           multiRankChangeCell(x) + '</tr>';
       }).join('');
@@ -1033,6 +1423,8 @@
         '<div class="d-stat"><div class="k">在读</div><div class="v">' + fmtWan(b.readCount) + '</div></div>' +
         '<div class="d-stat"><div class="k">较上期</div><div class="v"><span class="mv ' + dcls + '">' + fmtDelta(b.delta) + '</span></div></div>' +
         '<div class="d-stat"><div class="k">日增幅</div><div class="v"><span class="mv ' + pcls + '">' + fmtPct(b.deltaPct) + '</span></div></div>' +
+        '<div class="d-stat"><div class="k">' + periodCompareLabel('week') + '</div><div class="v"><span class="mv ' + levelClass(deltaLevelVals(periodBookVals(b, 'week'))) + '">' + fmtDelta(b.delta7) + '</span></div></div>' +
+        '<div class="d-stat"><div class="k">' + periodCompareLabel('month') + '</div><div class="v"><span class="mv ' + levelClass(deltaLevelVals(periodBookVals(b, 'month'))) + '">' + fmtDelta(b.delta30) + '</span></div></div>' +
         '<div class="d-stat"><div class="k">跟踪期峰值</div><div class="v">' + fmtWan(b.peakRead) + '</div><div class="s">' + esc(peakSub) + '</div></div>' +
         '<div class="d-stat"><div class="k">当前字数</div><div class="v">' + fmtWords(b.wordNumber) + '</div><div class="s">首次收录时 ' + fmtWords(b.firstSeenWord) + ' 字</div></div>' +
         '<div class="d-stat"><div class="k">分类榜排名</div><div class="v">第 ' + b.rankPos + ' 名</div><div class="s">' + (b.isNew ? '新上榜' : (b.rankChange == null ? '—' : (b.rankChange > 0 ? '↑' + b.rankChange : b.rankChange < 0 ? '↓' + Math.abs(b.rankChange) : '持平'))) + '</div></div>' +
@@ -1097,6 +1489,24 @@
 
   /* ---------- 事件 ---------- */
   function bindEvents() {
+    $('topNav').addEventListener('click', function (e) {
+      var btn = e.target.closest('button[data-site]');
+      if (!btn) return;
+      var site = btn.dataset.site;
+      state.site = site;
+      state.shown = 100;
+      if (site === 'fanqie') {
+        state.tab = state.lastFanqieTab || 'total';
+        try { history.replaceState(null, '', '#' + state.tab); } catch (err) { /* ignore */ }
+      } else {
+        state.tab = 'multi';
+        state.multiChannel = site;
+        try { history.replaceState(null, '', '#' + site); } catch (err) { /* ignore */ }
+      }
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+
     $('channelSeg').addEventListener('click', function (e) {
       var btn = e.target.closest('button');
       if (!btn) return;
@@ -1139,7 +1549,9 @@
     $('tabs').addEventListener('click', function (e) {
       var btn = e.target.closest('button');
       if (!btn) return;
+      state.site = 'fanqie';
       state.tab = btn.dataset.tab;
+      state.lastFanqieTab = state.tab;
       state.shown = 100;
       try { history.replaceState(null, '', '#' + state.tab); } catch (err) { /* file:// 等环境忽略 */ }
       render();
@@ -1177,9 +1589,33 @@
       render();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     });
+    $('wordsChannelSeg').addEventListener('click', function (e) {
+      var btn = e.target.closest('button[data-wch]');
+      if (!btn) return;
+      state.wordsChannel = btn.dataset.wch;
+      renderWords();
+    });
+    $('wordsSubSeg').addEventListener('click', function (e) {
+      var btn = e.target.closest('button[data-wsub]');
+      if (!btn) return;
+      state.wordsSub = btn.dataset.wsub;
+      renderWords();
+    });
     $('wordsBody').addEventListener('click', function (e) {
-      var chip = e.target.closest('.word-chip');
-      if (chip) {
+      var wp = e.target.closest('button[data-wperiod]');
+      if (wp) { state.wordsPeriod = wp.dataset.wperiod; renderWords(); return; }
+      var chip = e.target.closest('.word-chip, .word-link');
+      if (chip && chip.dataset.word) {
+        if (state.wordsChannel !== 'all') {
+          state.channel = state.wordsChannel;
+          Array.prototype.forEach.call($('channelSeg').children, function (b) {
+            b.classList.toggle('active', b.dataset.channel === state.channel);
+          });
+          if (state.category !== 'all' && state.category.split('|')[0] !== state.channel) {
+            state.category = 'all';
+            $('categorySel').value = 'all';
+          }
+        }
         state.tab = 'total';
         state.q = chip.dataset.word;
         $('searchInput').value = chip.dataset.word;
@@ -1188,8 +1624,10 @@
         window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
       }
-      var item = e.target.closest('.catchy-item[data-id]');
-      if (item) openDrawer(item.dataset.id);
+      var item = e.target.closest('.catchy-item[data-id], .meme-ex[data-id]');
+      if (item) { openDrawer(item.dataset.id); return; }
+      var tr = e.target.closest('tr[data-id]');
+      if (tr) openDrawer(tr.dataset.id);
     });
     $('evList').addEventListener('click', function (e) {
       var item = e.target.closest('.ev-item[data-id]');
@@ -1221,12 +1659,29 @@
       window.scrollTo({ top: 0, behavior: 'smooth' });
     });
 
-    $('multiChannelSeg').addEventListener('click', function (e) {
-      var btn = e.target.closest('button[data-mch]');
-      if (!btn) return;
-      state.multiChannel = btn.dataset.mch;
-      renderMulti();
+    $('catMovers').addEventListener('click', function (e) {
+      var pb = e.target.closest('button[data-period]');
+      if (pb) { state.catPeriod = pb.dataset.period; renderCats(); return; }
+      var row = e.target.closest('.mover-row[data-key]');
+      if (row) {
+        state.catSel = row.dataset.key;
+        renderCats();
+        var el = $('catDetail');
+        if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
     });
+    $('tagMovers').addEventListener('click', function (e) {
+      var pb = e.target.closest('button[data-period]');
+      if (pb) { state.tagPeriod = pb.dataset.period; if (state.tagsData) renderTags(); return; }
+      var row = e.target.closest('.mover-row[data-tag]');
+      if (row) {
+        state.tagSel = row.dataset.tag;
+        if (state.tagsData) renderTags();
+        var el = $('tagDetail');
+        if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    });
+
     $('multiControls').addEventListener('click', function (e) {
       var btn = e.target.closest('button');
       if (!btn || btn.disabled) return;

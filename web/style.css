@@ -474,3 +474,106 @@ a { color: inherit; }
 /* 版权声明 */
 .footer .copyright { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); color: var(--ink-2); line-height: 1.7; }
 .footer .copyright b { color: var(--accent); }
+
+/* 一级渠道导航（番茄 / 起点 / 七猫 / 热搜） */
+.topnav { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0 0; }
+.topnav button {
+  border: 1px solid var(--line); background: var(--surface); color: var(--ink-2);
+  padding: 9px 18px; border-radius: 10px; font-size: 15px; font-weight: 600;
+  transition: background .15s, color .15s, border-color .15s, box-shadow .15s;
+}
+.topnav button:hover { color: var(--ink); border-color: var(--ink-3); }
+.topnav button.active {
+  background: var(--accent); border-color: var(--accent); color: #fff;
+  box-shadow: 0 4px 12px rgba(217, 72, 47, .22);
+}
+
+/* 周期变动榜（题材 / 标签） */
+.movers {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 12px 14px; margin-bottom: 12px; box-shadow: var(--shadow);
+}
+.movers-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.movers-title { font-size: 14px; font-weight: 700; }
+.movers-sub { font-size: 12px; color: var(--ink-3); margin-top: 2px; }
+.movers-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.mover-col h5 { margin: 0 0 4px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.mover-row {
+  display: flex; align-items: center; gap: 8px; padding: 6px 4px;
+  border-bottom: 1px dashed var(--line-2); cursor: pointer; border-radius: 6px;
+}
+.mover-row:hover { background: #fbfaf8; }
+.mover-row:last-child { border-bottom: 0; }
+.mover-rank {
+  width: 18px; height: 18px; border-radius: 5px; background: var(--line-2); color: var(--ink-3);
+  display: inline-grid; place-items: center; font-size: 11px; font-weight: 700; flex: none;
+}
+.mover-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.mover-pct { font-size: 12px; min-width: 62px; text-align: right; font-variant-numeric: tabular-nums; }
+.mover-row .mv { min-width: 72px; text-align: right; font-variant-numeric: tabular-nums; }
+.mover-empty { font-size: 12px; color: var(--ink-3); padding: 8px 2px; }
+
+/* 起点首订榜 Top3 */
+.qd-shouding {
+  background: linear-gradient(180deg, #fffaf4, var(--surface));
+  border: 1px solid #f0d9c4; border-radius: var(--radius);
+  padding: 12px 14px; margin-bottom: 10px; box-shadow: var(--shadow);
+}
+.qd-sd-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.qd-sd-title { font-size: 14px; font-weight: 700; color: var(--ink); }
+.qd-sd-date { font-size: 12px; color: var(--ink-3); margin-left: 8px; }
+.qd-sd-src { font-size: 12px; color: var(--accent); text-decoration: none; white-space: nowrap; }
+.qd-sd-src:hover { text-decoration: underline; }
+.qd-sd-list { display: flex; gap: 10px; flex-wrap: wrap; }
+.qd-sd-item {
+  flex: 1; min-width: 220px; display: flex; align-items: center; gap: 10px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px;
+}
+.qd-sd-rank {
+  width: 24px; height: 24px; border-radius: 7px; display: inline-grid; place-items: center;
+  font-size: 12px; font-weight: 700; color: var(--ink-3); background: var(--line-2); flex: none;
+}
+.qd-sd-rank.top1 { background: #fde8c8; color: #9a5b00; }
+.qd-sd-rank.top2 { background: #eceef2; color: #5a6474; }
+.qd-sd-rank.top3 { background: #f8e3d3; color: #96502a; }
+.qd-sd-main { flex: 1; min-width: 0; }
+.qd-sd-name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qd-sd-author { font-size: 11px; color: var(--ink-3); margin-top: 1px; }
+.qd-sd-num { text-align: right; flex: none; }
+.qd-sd-num b { display: block; font-size: 18px; line-height: 1.1; color: var(--accent); font-variant-numeric: tabular-nums; }
+.qd-sd-num small { display: block; font-size: 10px; color: var(--ink-3); }
+.qd-sd-num .mv, .qd-sd-num .badge-new { font-size: 11px; margin-top: 2px; display: inline-block; }
+.qd-sd-note { font-size: 11px; color: var(--ink-3); line-height: 1.6; margin-top: 8px; }
+
+@media (max-width: 720px) {
+  .movers-cols { grid-template-columns: 1fr; gap: 10px; }
+  .topnav button { padding: 8px 13px; font-size: 14px; }
+}
+
+/* 文本分析 */
+.ana-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.ana-bar-sub { justify-content: flex-start; margin-bottom: 10px; }
+.ana-tip { font-size: 12px; color: var(--ink-3); }
+.ana-chline { margin: 0 0 10px; font-size: 13px; color: var(--ink-2); }
+.ana-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.ana-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; box-shadow: var(--shadow); }
+.ana-card-val { font-size: 20px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
+.ana-card-label { font-size: 12px; color: var(--ink-3); margin-top: 2px; }
+.word-link { border: 0; background: none; padding: 0; color: var(--accent); font-weight: 600; cursor: pointer; font-size: inherit; text-align: left; font-family: inherit; }
+.word-link:hover { text-decoration: underline; }
+.meme-dict { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; margin-bottom: 6px; }
+.meme-cat { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: #fbfaf8; font-size: 12px; line-height: 1.6; }
+.meme-cat b { display: block; color: var(--ink); margin-bottom: 2px; }
+.meme-cat span { color: var(--ink-3); }
+.meme-table { min-width: 820px; }
+.trend-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.trend-col h4 { margin: 0 0 6px; font-size: 13px; color: var(--ink-2); }
+.trend-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line-2); font-size: 13px; }
+.trend-row:last-child { border-bottom: 0; }
+.trend-nums { font-size: 11px; color: var(--ink-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.trend-empty { font-size: 12px; color: var(--ink-3); padding: 6px 0; }
+
+@media (max-width: 720px) {
+  .trend-cols { grid-template-columns: 1fr; gap: 10px; }
+  .ana-bar { align-items: flex-start; }
+}
