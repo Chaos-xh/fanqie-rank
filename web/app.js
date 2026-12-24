@@ -25,8 +25,12 @@
     events: null,
     tagSort: 'read',
     tagSel: null,
+    tagDetailSort: 'read',
+    tagDetailShown: 60,
     tagsData: null,
     wordsData: null,
+    drillData: null,
+    drill: null,
     wordsChannel: 'all',
     wordsSub: 'title',
     wordsPeriod: 'week',
@@ -420,6 +424,7 @@
     $('panelEvents').hidden = isMulti || tab !== 'events';
     $('panelTags').hidden = isMulti || tab !== 'tags';
     $('panelWords').hidden = isMulti || tab !== 'wordhot';
+    if (isMulti || tab !== 'wordhot') $('wordDrill').hidden = true;
     $('panelMulti').hidden = !isMulti;
     Array.prototype.forEach.call($('tabs').children, function (btn) {
       btn.classList.toggle('active', btn.dataset.tab === state.tab);
@@ -868,6 +873,69 @@
     });
   }
 
+  var DRILL_SORTS = [
+    ['read', '按在读'], ['delta', '按日增'], ['delta7', '按周增'], ['delta30', '按月增'],
+    ['word', '按字数'], ['peak', '按峰值'], ['weight', '按标签权重']
+  ];
+
+  function sortToolsHTML(containerId, active, withWeight) {
+    var items = withWeight ? DRILL_SORTS : DRILL_SORTS.filter(function (x) { return x[0] !== 'weight'; });
+    return '<div class="seg" id="' + containerId + '">' + items.map(function (x) {
+      return '<button data-sort="' + x[0] + '" class="' + (active === x[0] ? 'active' : '') + '">' + x[1] + '</button>';
+    }).join('') + '</div>';
+  }
+
+  function sortBookList(list, sortKey, tagName) {
+    var key = sortKey || 'read';
+    return list.slice().sort(function (a, b) {
+      var va, vb;
+      if (key === 'weight' && tagName) {
+        va = weightOf(a, tagName); vb = weightOf(b, tagName);
+      } else if (key === 'delta7') {
+        va = a.delta7 == null ? -Infinity : a.delta7; vb = b.delta7 == null ? -Infinity : b.delta7;
+      } else if (key === 'delta30') {
+        va = a.delta30 == null ? -Infinity : a.delta30; vb = b.delta30 == null ? -Infinity : b.delta30;
+      } else if (key === 'delta') {
+        va = a.delta == null ? -Infinity : a.delta; vb = b.delta == null ? -Infinity : b.delta;
+      } else if (key === 'word') {
+        va = a.wordNumber || 0; vb = b.wordNumber || 0;
+      } else if (key === 'peak') {
+        va = a.peakRead || 0; vb = b.peakRead || 0;
+      } else {
+        va = a.readCount || 0; vb = b.readCount || 0;
+      }
+      return vb - va || (b.readCount || 0) - (a.readCount || 0);
+    });
+  }
+
+  function weightOf(b, tagName) {
+    if (!b.tags) return 0;
+    var i = b.tags.indexOf(tagName);
+    if (i < 0) return 0;
+    // 主标签（第 1 个）权重最高，越靠前权重越大；结合在读做轻微加权
+    return (b.tags.length - i) * 1e9 + (b.readCount || 0);
+  }
+
+  function bookDetailRows(list, start) {
+    return list.map(function (b, i) {
+      var dcls = levelClass(deltaLevel(b));
+      var change = rankChangeHTML(b);
+      return '<tr data-id="' + esc(b.id) + '">' +
+        '<td class="c-rank"><span class="rank-no' + (start + i < 3 ? ' top' + (start + i + 1) : '') + '">' + (start + i + 1) + '</span></td>' +
+        '<td><div class="book-cell"><img class="cover" loading="lazy" referrerpolicy="no-referrer" src="' + esc(b.cover) + '" alt="">' +
+          '<div class="book-text"><a class="book-title" href="https://fanqienovel.com/page/' + esc(b.id) + '" target="_blank" rel="noopener">' + esc(b.title) + '</a>' +
+          '<div class="book-author">' + esc(b.author) + '</div></div></div></td>' +
+        '<td class="c-cat"><span class="chip ' + (b.channel === 'male' ? 'chip-male' : 'chip-female') + '">' + (b.channel === 'male' ? '男频' : '女频') + '</span>' +
+          '<span class="chip chip-cat">' + esc(b.categoryName) + '</span></td>' +
+        '<td class="c-status"><span class="status' + (b.creationStatus === 1 ? '' : ' done') + '">' + statusText(b) + '</span></td>' +
+        wordCell(b) +
+        '<td class="c-num"><span class="num">' + fmtWan(b.readCount) + '</span><span class="num-sub">' + fmtInt(b.readCount) + '</span></td>' +
+        peakCell(b) +
+        '<td class="c-num"><span class="mv ' + dcls + '">' + fmtDelta(b.delta) + '</span></td>' +
+        '<td class="c-change">' + change + '</td></tr>';
+    }).join('');
+  }
+
   function renderTagDetail(d) {
     var detail = $('tagDetail');
     if (!state.tagSel) { detail.hidden = true; return; }
@@ -881,26 +949,15 @@
       if (!b.tags || b.tags.indexOf(state.tagSel) < 0) return false;
       if (state.channel !== 'all' && b.channel !== state.channel) return false;
       return true;
-    }).sort(function (a, b) { return b.readCount - a.readCount; });
+    });
+    list = sortBookList(list, state.tagDetailSort, state.tagSel);
     $('tagDetailTitle').textContent = '标签「' + state.tagSel + '」· 共 ' + list.length + ' 本' +
-      (tag.desc ? ' · ' + tag.desc : '') + (list.length > 100 ? '（展示前 100 本）' : '');
-    $('tagBody').innerHTML = list.slice(0, 100).map(function (b, i) {
-      var dcls = levelClass(deltaLevel(b));
-      var change = rankChangeHTML(b);
-      return '<tr data-id="' + esc(b.id) + '">' +
-        '<td class="c-rank"><span class="rank-no' + (i < 3 ? ' top' + (i + 1) : '') + '">' + (i + 1) + '</span></td>' +
-        '<td><div class="book-cell"><img class="cover" loading="lazy" referrerpolicy="no-referrer" src="' + esc(b.cover) + '" alt="">' +
-          '<div class="book-text"><a class="book-title" href="https://fanqienovel.com/page/' + esc(b.id) + '" target="_blank" rel="noopener">' + esc(b.title) + '</a>' +
-          '<div class="book-author">' + esc(b.author) + '</div></div></div></td>' +
-        '<td class="c-cat"><span class="chip ' + (b.channel === 'male' ? 'chip-male' : 'chip-female') + '">' + (b.channel === 'male' ? '男频' : '女频') + '</span>' +
-          '<span class="chip chip-cat">' + esc(b.categoryName) + '</span></td>' +
-        '<td class="c-status"><span class="status' + (b.creationStatus === 1 ? '' : ' done') + '">' + statusText(b) + '</span></td>' +
-        wordCell(b) +
-        '<td class="c-num"><span class="num">' + fmtWan(b.readCount) + '</span><span class="num-sub">' + fmtInt(b.readCount) + '</span></td>' +
-        peakCell(b) +
-        '<td class="c-num"><span class="mv ' + dcls + '">' + fmtDelta(b.delta) + '</span></td>' +
-        '<td class="c-change">' + change + '</td></tr>';
-    }).join('');
+      (tag.desc ? ' · ' + tag.desc : '');
+    $('tagSortTools').innerHTML = sortToolsHTML('tagSortSeg', state.tagDetailSort, true);
+    var shown = list.slice(0, state.tagDetailShown);
+    $('tagBody').innerHTML = bookDetailRows(shown, 0);
+    $('tagLoadMoreWrap').hidden = list.length <= shown.length;
+    $('tagLoadMore').textContent = '加载更多（已显示 ' + shown.length + ' / ' + list.length + '）';
     detail.hidden = false;
   }
 
@@ -913,8 +970,8 @@
   function hotChips(words, kind) {
     return '<div class="word-cloud">' + words.map(function (x, i) {
       var sz = x.count >= 200 ? ' xl' : x.count >= 80 ? ' lg' : x.count >= 30 ? ' md' : ' sm';
-      var tip = '出现 ' + x.count + ' 本 · 覆盖在读 ' + fmtWan(x.readTotal) + ' · 均在读 ' + fmtWan(x.avgRead) + '（大盘的 ' + x.lift + ' 倍）';
-      return '<button class="word-chip' + sz + '" data-word="' + esc(x.w) + '" title="' + esc(tip) + '">' + esc(x.w) +
+      var tip = '出现 ' + x.count + ' 本 · 覆盖在读 ' + fmtWan(x.readTotal) + ' · 均在读 ' + fmtWan(x.avgRead) + '（大盘的 ' + x.lift + ' 倍）· 点击查看作品';
+      return '<button class="word-chip' + sz + '" data-word="' + esc(x.w) + '" data-drill="' + esc(kind || '') + '" title="' + esc(tip) + '">' + esc(x.w) +
         '<span class="wc">' + x.count + '</span></button>';
     }).join('') + '</div>';
   }
@@ -924,9 +981,10 @@
       '<th>写法特征</th><th class="c-num">作品数</th><th class="c-num">占比</th><th class="c-num">平均在读</th><th class="c-num">中位在读</th><th class="c-num">相对大盘</th>' +
       '</tr></thead><tbody>' + patterns.map(function (p) {
         var liftCls = p.lift >= 1.05 ? 'up' : p.lift <= 0.95 ? 'down' : 'flat';
-        return '<tr><td>' + esc(p.label) + '</td><td class="c-num">' + fmtInt(p.count) + '</td><td class="c-num">' + p.share + '%</td>' +
+        return '<tr class="clickable-row" data-drill="features" data-key="' + esc(p.key) + '" data-label="' + esc(p.label) + '" title="点击查看该写法的作品">' +
+          '<td><span class="word-link">' + esc(p.label) + '</span></td><td class="c-num">' + fmtInt(p.count) + '</td><td class="c-num">' + p.share + '%</td>' +
           '<td class="c-num">' + fmtWan(p.avgRead) + '</td><td class="c-num">' + fmtWan(p.medianRead) + '</td>' +
-          '<td class="c-num"><span class="' + liftCls + '">' + (p.lift >= 1 ? '×' + p.lift.toFixed(2) : '×' + p.lift.toFixed(2)) + '</span></td></tr>';
+          '<td class="c-num"><span class="' + liftCls + '">×' + p.lift.toFixed(2) + '</span></td></tr>';
       }).join('') + '</tbody></table></div>';
   }
 
@@ -939,6 +997,11 @@
   }
 
   var ANA_CH_NAMES = { all: '全部频道', male: '男频', female: '女频' };
+
+  function loadDrill() {
+    if (state.drillData) return Promise.resolve(state.drillData);
+    return loadJSON('data/drill.json').then(function (d) { state.drillData = d; return d; });
+  }
 
   function anaSection(title, desc, body) {
     return '<div class="ana-section"><div class="ana-head"><h3>' + title + '</h3><p>' + desc + '</p></div>' + body + '</div>';
@@ -969,8 +1032,8 @@
       list.map(function (x) {
         var liftCls = x.lift >= 1.05 ? 'up' : x.lift <= 0.95 ? 'down' : 'flat';
         var ex = (x.examples || [])[0];
-        return '<tr><td><span class="word-link" data-word="' + esc(x.w) + '">' + esc(x.w) + '</span></td>' +
-          '<td><span class="chip chip-cat">' + esc(x.cat) + '</span></td>' +
+        return '<tr><td><span class="word-link drill-word" data-drill="memes" data-word="' + esc(x.w) + '" title="点击查看命中该梗的作品">' + esc(x.w) + '</span></td>' +
+          '<td><span class="chip chip-cat drill-cat" data-drill="memeCats" data-key="' + esc(x.cat) + '" title="点击查看该类别的作品">' + esc(x.cat) + '</span></td>' +
           '<td class="c-num">' + fmtInt(x.titleCount) + '</td><td class="c-num">' + fmtInt(x.abstractCount) + '</td>' +
           '<td class="c-num"><b>' + fmtInt(x.count) + '</b></td><td class="c-num">' + fmtWan(x.readTotal) + '</td>' +
           '<td class="c-num">' + fmtWan(x.avgRead) + '</td><td class="c-num"><span class="' + liftCls + '">×' + x.lift.toFixed(2) + '</span></td>' +
@@ -989,6 +1052,87 @@
       }).join('') + '</div>';
     }
     return '<div class="trend-cols">' + col(data.rising, 'up', '上升最快') + col(data.falling, 'down', '下降最快') + '</div>';
+  }
+
+  function styleCards(styles) {
+    return '<div class="style-grid">' + styles.map(function (s, i) {
+      var liftCls = s.lift >= 1.05 ? 'up' : s.lift <= 0.95 ? 'down' : 'flat';
+      return '<button class="style-card" data-drill="styles" data-key="' + esc(s.key) + '" data-label="' + esc(s.label) + '" title="' + esc(s.desc) + ' · 点击查看该类作品">' +
+        '<div class="style-card-top"><h4>' + (i + 1) + '. ' + esc(s.label) + '</h4><span class="style-cnt">' + s.count + ' 本</span></div>' +
+        '<p class="style-desc">' + esc(s.desc) + '</p>' +
+        '<div class="style-meta">占比 ' + s.share + '% · 均读 ' + fmtWan(s.avgRead) + ' <span class="' + liftCls + '">×' + s.lift.toFixed(2) + '</span> · 男 ' + fmtInt(s.maleCount) + ' / 女 ' + fmtInt(s.femaleCount) + '</div>' +
+        '<div class="style-words">' + (s.topWords || []).slice(0, 6).map(function (w) { return '<span class="mini-tag">' + esc(w) + '</span>'; }).join('') + '</div>' +
+        '<div class="style-ex">代表：' + esc(s.examples && s.examples[0] ? s.examples[0].title : '—') + '</div>' +
+        '</button>';
+    }).join('') + '</div>';
+  }
+
+  function memeCatCards(cats) {
+    return '<div class="style-grid">' + cats.map(function (c, i) {
+      var liftCls = c.lift >= 1.05 ? 'up' : c.lift <= 0.95 ? 'down' : 'flat';
+      return '<button class="style-card" data-drill="memeCats" data-key="' + esc(c.cat) + '" data-label="' + esc(c.cat) + '" title="点击查看该类别作品">' +
+        '<div class="style-card-top"><h4>' + (i + 1) + '. ' + esc(c.cat) + '</h4><span class="style-cnt">' + c.count + ' 本</span></div>' +
+        '<div class="style-meta">收录 ' + c.memeCount + ' 个梗 · 覆盖 ' + c.share + '% · 均读 ' + fmtWan(c.avgRead) + ' <span class="' + liftCls + '">×' + c.lift.toFixed(2) + '</span> · 男 ' + fmtInt(c.maleCount) + ' / 女 ' + fmtInt(c.femaleCount) + '</div>' +
+        '<div class="style-words">' + (c.topMemes || []).slice(0, 8).map(function (w) { return '<span class="mini-tag">' + esc(w) + '</span>'; }).join('') + '</div>' +
+        '<div class="style-ex">代表：' + esc(c.examples && c.examples[0] ? c.examples[0].title : '—') + '</div>' +
+        '</button>';
+    }).join('') + '</div>';
+  }
+
+  /* ---------- 文本分析下钻：点任意词 / 结构 / 套路 → 看具体作品并排序 ---------- */
+  var DRILL_LABELS = {
+    styles: '简介套路', memeCats: '热梗类别', memes: '热梗',
+    titleWords: '书名热词', abstractWords: '简介热词', features: '书名写法特征', prefix: '冒号前缀'
+  };
+
+  function openWordDrill(kind, key, label) {
+    if (!state.drillData) {
+      loadDrill().then(function () { openWordDrill(kind, key, label); });
+      return;
+    }
+    var idx = (state.drillData[kind] || {})[key] || [];
+    var idSet = {};
+    idx.forEach(function (id) { idSet[id] = true; });
+    var ch = state.wordsChannel || 'all';
+    var list = state.books.filter(function (b) {
+      if (!idSet[b.id]) return false;
+      if (ch !== 'all' && b.channel !== ch) return false;
+      return true;
+    });
+    list = sortBookList(list, state.drillSort || 'read');
+    state.drill = { kind: kind, key: key, label: label || key, ids: idSet, list: list };
+    $('wordDrillTitle').textContent = (DRILL_LABELS[kind] || '分析') + '「' + (label || key) + '」· ' + ANA_CH_NAMES[ch] + ' ' + list.length + ' 本';
+    $('wordDrillDesc').textContent = '以下为命中该' + (DRILL_LABELS[kind] || '项') + '的作品，可切换排序；点击任意一行查看作品详情与简介。';
+    $('wordDrillSort').innerHTML = sortToolsHTML('wordDrillSortSeg', state.drillSort || 'read', false);
+    var shown = list.slice(0, state.drillShown || 60);
+    $('wordDrillBody').innerHTML = bookDetailRows(shown, 0);
+    $('wordDrillMoreWrap').hidden = list.length <= shown.length;
+    $('wordDrillMore').textContent = '加载更多（已显示 ' + shown.length + ' / ' + list.length + '）';
+    $('wordDrill').hidden = false;
+    if ($('wordDrill').scrollIntoView) $('wordDrill').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  // 按给定书单 id 展开下钻（用于 AI 套路卡片等不依赖 drill.json 的场景）
+  function openIdDrill(title, ids, label) {
+    var idSet = {};
+    (ids || []).forEach(function (id) { idSet[id] = true; });
+    var ch = state.wordsChannel || 'all';
+    var list = state.books.filter(function (b) {
+      if (!idSet[b.id]) return false;
+      if (ch !== 'all' && b.channel !== ch) return false;
+      return true;
+    });
+    list = sortBookList(list, state.drillSort || 'read');
+    state.drill = { kind: 'ids', key: '', label: label || title, ids: idSet, list: list };
+    $('wordDrillTitle').textContent = title + ' · ' + ANA_CH_NAMES[ch] + ' ' + list.length + ' 本';
+    $('wordDrillDesc').textContent = '以下为命中 ' + (label || title) + ' 的作品，可切换排序；点击任意一行查看作品详情与简介。';
+    $('wordDrillSort').innerHTML = sortToolsHTML('wordDrillSortSeg', state.drillSort || 'read', false);
+    var shown = list.slice(0, state.drillShown || 60);
+    $('wordDrillBody').innerHTML = bookDetailRows(shown, 0);
+    $('wordDrillMoreWrap').hidden = list.length <= shown.length;
+    $('wordDrillMore').textContent = '加载更多（已显示 ' + shown.length + ' / ' + list.length + '）';
+    $('wordDrill').hidden = false;
+    if ($('wordDrill').scrollIntoView) $('wordDrill').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   function wordsTitleHTML(d, ch) {
@@ -1010,14 +1154,14 @@
         '番茄书名上限为含标点不超过 ' + rule.limit + ' 个字；以下作品超出上限，供排查参考。', overTable(rule));
     }
     html += anaSection('书名热词 Top ' + t.hot.length,
-      '数字为出现该词的作品数；点击任意词直接搜索相关作品。统计口径：' + ANA_CH_NAMES[ch] + ' ' + fmtInt(t.totalBooks) + ' 本，平均在读 ' + fmtWan(t.overallAvgRead) + '。只保留出现 ≥ ' + fTitle.minCount + ' 本且平均在读不低于大盘 ' + fTitle.minLift + ' 倍的词，已省略 ' + fmtInt(fTitle.dropped) + ' 个冷门/低热度候选词。',
-      hotChips(t.hot));
+      '数字为出现该词的作品数；点击任意词查看命中该词的具体作品并可排序。统计口径：' + ANA_CH_NAMES[ch] + ' ' + fmtInt(t.totalBooks) + ' 本，平均在读 ' + fmtWan(t.overallAvgRead) + '。只保留出现 ≥ ' + fTitle.minCount + ' 本且平均在读不低于大盘 ' + fTitle.minLift + ' 倍的词，已省略 ' + fmtInt(fTitle.dropped) + ' 个冷门/低热度候选词。',
+      hotChips(t.hot, 'titleWords'));
     html += anaSection('书名写法特征 vs 平均在读',
-      '“相对大盘”= 该写法作品的平均在读 ÷ 本频道平均在读，大于 1 表示这类书名平均更吃香（只是相关性，不代表因果）。',
+      '“相对大盘”= 该写法作品的平均在读 ÷ 本频道平均在读，大于 1 表示这类书名平均更吃香（只是相关性，不代表因果）。点击任意一行查看该写法的作品。',
       patternTable(t.patterns) + '<div class="ana-sub">书名长度分布（含标点）</div>' + lenTable(t.lengthDist));
     html += anaSection('书名冒号前缀 Top ' + t.prefix.length,
-      '“前缀：钩子”结构里，冒号前最常出现的设定词；只保留出现 ≥ ' + fPrefix.minCount + ' 本且平均在读不低于大盘 ' + fPrefix.minLift + ' 倍的前缀。',
-      hotChips(t.prefix));
+      '“前缀：钩子”结构里，冒号前最常出现的设定词；只保留出现 ≥ ' + fPrefix.minCount + ' 本且平均在读不低于大盘 ' + fPrefix.minLift + ' 倍的前缀。点击前缀查看作品。',
+      hotChips(t.prefix, 'prefix'));
     html += anaSection('网感榜（规则打分）',
       '按“冒号结构、疑问/反问、第二人称、反转反差、数字量化、感叹号、网感词、口语开场、长度适中”等规则累加得分，限定在读 ≥ 2 万；只展示网感分 ≥ ' + fCatchy.minScore + ' 的前 ' + t.catchy.length + ' 条（已省略 ' + fmtInt(fCatchy.dropped) + ' 条分数较低的作品）。',
       '<div class="catchy-list">' + t.catchy.map(function (x, i) {
@@ -1042,11 +1186,14 @@
       { v: a.avgLen + ' 字', l: '简介平均长度' },
       { v: a.hot.length + ' 个', l: '简介热词' }
     ]);
+    html += anaSection('简介套路 / 叙事风格分类（规则版）',
+      '用关键词与句式规则把每本简介归入若干「套路类型」（一本可命中多个），看当前频道最主流的简介写法、各自在读表现与男女频分布；点任意一类查看命中作品并排序。',
+      d.styles && d.styles[ch] ? styleCards(d.styles[ch]) : '<div class="empty"><p>暂无数据</p></div>');
     html += anaSection('简介热词 Top ' + a.hot.length,
-      '从' + ANA_CH_NAMES[ch] + '作品简介中统计的高频词，可看出简介里最常出现的设定与钩子；只保留出现 ≥ ' + f.minCount + ' 本且平均在读不低于大盘 ' + f.minLift + ' 倍的词，已省略 ' + fmtInt(f.dropped) + ' 个候选词。点击任意词直接搜索相关作品。',
-      hotChips(a.hot));
+      '从' + ANA_CH_NAMES[ch] + '作品简介中统计的高频词，可看出简介里最常出现的设定与钩子；只保留出现 ≥ ' + f.minCount + ' 本且平均在读不低于大盘 ' + f.minLift + ' 倍的词，已省略 ' + fmtInt(f.dropped) + ' 个候选词。点击任意词查看具体作品。',
+      hotChips(a.hot, 'abstractWords'));
     html += anaSection('简介写法特征 vs 平均在读',
-      '简介平均长度 ' + fmtInt(a.avgLen) + ' 字；“相对大盘”= 该类简介作品平均在读 ÷ 本频道平均在读（相关性，不代表因果）。',
+      '简介平均长度 ' + fmtInt(a.avgLen) + ' 字；“相对大盘”= 该类简介作品平均在读 ÷ 本频道平均在读（相关性，不代表因果）。点击行查看作品。',
       patternTable(a.patterns) + '<div class="ana-sub">简介长度分布</div>' + lenTable(a.lengthDist));
     return html;
   }
@@ -1062,9 +1209,12 @@
       html += anaSection('热梗榜', '当前频道没有命中词库的作品。', '');
       return html;
     }
+    html += anaSection('热梗类别综合分析',
+      '把热梗按题材 / 网感类别汇总，看哪一类梗覆盖作品最多、平均在读更高、男女频偏好如何；点任意类别或其中热梗查看具体作品并排序。',
+      d.memeCategories && d.memeCategories[ch] ? memeCatCards(d.memeCategories[ch]) : '<div class="empty"><p>暂无数据</p></div>');
     html += anaSection('热梗 / 网感词 Top ' + list.length,
-      '用内置网文热梗词库扫描书名 + 简介：出现本数按“一本书只计一次”；“相对大盘”= 带该词作品平均在读 ÷ 本频道平均在读。词库分类见下方，可继续扩充。',
-      '<div class="ana-sub">热词速览（点击搜索）</div>' + hotChips(list.slice(0, 24)) +
+      '用内置网文热梗词库扫描书名 + 简介：出现本数按“一本书只计一次”；“相对大盘”= 带该词作品平均在读 ÷ 本频道平均在读。点词或分类查看具体作品。',
+      '<div class="ana-sub">热词速览（点击查看作品）</div>' + hotChips(list.slice(0, 24), 'memes') +
       '<div class="ana-sub">词库分类</div>' + dictHtml +
       '<div class="ana-sub">明细表</div>' + memeTable(list, ch === 'all'));
     return html;
@@ -1095,6 +1245,58 @@
     return html;
   }
 
+  function loadLlm() {
+    if (state.llmData) return Promise.resolve(state.llmData);
+    return loadJSON('data/llm.json').then(function (d) { state.llmData = d; return d; });
+  }
+
+  function wordsAIHTML(d) {
+    var llm = state.llmData;
+    var head = '<div class="ana-section"><div class="ana-head"><h3>AI 深度分析（大模型）</h3>' +
+      '<p>由大模型阅读头部作品的公开书名与简介，逐本给出套路分类、一句话卖点、目标读者和核心钩子。' +
+      '分析范围为每个频道在读最高的前若干本，结果带缓存、每天自动增量更新，不重复消耗额度。</p></div>';
+    if (!llm || !llm.enabled || !llm.items || !llm.items.length) {
+      return head + '<div class="empty"><h3>尚未启用 AI 分析</h3>' +
+        '<p>需要在 GitHub 仓库 Settings → Secrets and variables → Actions 里添加 <b>LLM_API_KEY</b>（各大模型服务商的 API Key），' +
+        '之后每天自动任务会自动生成分析结果并出现在这里。未配置时不影响网站其它功能，也不会产生费用。</p>' +
+        '<p>可选密钥：<b>LLM_BASE_URL</b>（接口地址，默认 DeepSeek）、<b>LLM_MODEL</b>（模型名，默认 deepseek-chat）、' +
+        '<b>LLM_MAX_PER_CHANNEL</b>（每频道分析本数，默认 30）。</p></div></div>';
+    }
+    var ch = state.wordsChannel || 'all';
+    var items = llm.items.filter(function (x) { return ch === 'all' || x.channel === ch; });
+    var styles = (llm.styles || []).filter(function (s) {
+      return ch === 'all' || (ch === 'male' ? s.male > 0 : s.female > 0);
+    });
+    var html = '<div class="ana-chline">' + ANA_CH_NAMES[ch] + '：AI 已分析 ' + items.length + ' 本 · 模型 ' + esc(llm.model) + ' · 生成于 ' + esc(llm.generatedAt) + '</div>';
+    html += head + '</div>';
+    if (styles.length) {
+      html += anaSection('AI 归纳的套路分布（' + styles.length + ' 类）',
+        '大模型按简介语义归纳的套路类型，点任意一类查看该类的 AI 分析结果。',
+        '<div class="style-grid">' + styles.map(function (s, i) {
+          var n = ch === 'all' ? s.count : (ch === 'male' ? s.male : s.female);
+          return '<button class="style-card" data-ai-style="' + esc(s.style) + '" title="点击查看该类作品">' +
+            '<div class="style-card-top"><h4>' + (i + 1) + '. ' + esc(s.style) + '</h4><span class="style-cnt">' + n + ' 本</span></div>' +
+            '<div class="style-meta">均读 ' + fmtWan(s.avgRead) + ' · 男 ' + fmtInt(s.male) + ' / 女 ' + fmtInt(s.female) + '</div>' +
+            '<div class="style-ex">代表：' + esc(s.examples && s.examples[0] ? s.examples[0].title : '—') + '</div></button>';
+        }).join('') + '</div>');
+    }
+    html += anaSection('逐本 AI 解析（' + items.length + ' 本）',
+      '每本含套路分类、一句话卖点、目标读者与核心钩子；点击卡片查看作品详情。',
+      '<div class="ai-list">' + items.map(function (x, i) {
+        return '<div class="ai-item" data-id="' + esc(x.id) + '">' +
+          '<div class="ai-rank">' + (i + 1) + '</div>' +
+          '<div class="ai-main"><div class="ai-title">' + esc(x.title) + '</div>' +
+          '<div class="ai-meta"><span class="chip ' + (x.channel === 'male' ? 'chip-male' : 'chip-female') + '">' + (x.channel === 'male' ? '男频' : '女频') + '</span>' +
+          '<span class="chip chip-cat">' + esc(x.categoryName) + '</span>' +
+          '<span class="chip chip-style">' + esc(x.style) + '</span>' +
+          '<span class="ai-read">在读 ' + fmtWan(x.readCount) + '</span></div>' +
+          '<div class="ai-summary">' + esc(x.summary || '—') + '</div>' +
+          '<div class="ai-tags">' + (x.audience ? '<span class="ai-audience">读者：' + esc(x.audience) + '</span>' : '') +
+          (x.hooks || []).map(function (w) { return '<span class="mini-tag">' + esc(w) + '</span>'; }).join('') + '</div></div></div>';
+      }).join('') + '</div>');
+    return html;
+  }
+
   function renderWords() {
     var box = $('wordsBody');
     Array.prototype.forEach.call($('wordsChannelSeg').children, function (b) {
@@ -1103,6 +1305,18 @@
     Array.prototype.forEach.call($('wordsSubSeg').children, function (b) {
       b.classList.toggle('active', b.dataset.wsub === state.wordsSub);
     });
+    if (state.wordsSub === 'ai') {
+      if (state.llmData) {
+        box.innerHTML = wordsAIHTML(state.llmData);
+        return;
+      }
+      box.innerHTML = '<div class="empty"><p>加载中…</p></div>';
+      loadLlm().then(function () { renderWords(); }).catch(function () {
+        state.llmData = { enabled: false };
+        renderWords();
+      });
+      return;
+    }
     if (!state.wordsData) {
       box.innerHTML = '<div class="empty"><p>加载中…</p></div>';
       loadWords().then(function (d) { state.wordsData = d; renderWords(); }).catch(function () {
@@ -1583,6 +1797,7 @@
       var card = e.target.closest('.tag-card');
       if (!card) return;
       state.tagSel = state.tagSel === card.dataset.tag ? null : card.dataset.tag;
+      state.tagDetailShown = 60;
       if (state.tagsData) renderTags();
       if (state.tagSel) {
         var el = $('tagDetail');
@@ -1602,41 +1817,89 @@
       var btn = e.target.closest('button[data-wch]');
       if (!btn) return;
       state.wordsChannel = btn.dataset.wch;
+      $('wordDrill').hidden = true;
       renderWords();
     });
     $('wordsSubSeg').addEventListener('click', function (e) {
       var btn = e.target.closest('button[data-wsub]');
       if (!btn) return;
       state.wordsSub = btn.dataset.wsub;
+      $('wordDrill').hidden = true;
       renderWords();
     });
     $('wordsBody').addEventListener('click', function (e) {
       var wp = e.target.closest('button[data-wperiod]');
       if (wp) { state.wordsPeriod = wp.dataset.wperiod; renderWords(); return; }
-      var chip = e.target.closest('.word-chip, .word-link');
-      if (chip && chip.dataset.word) {
-        if (state.wordsChannel !== 'all') {
-          state.channel = state.wordsChannel;
-          Array.prototype.forEach.call($('channelSeg').children, function (b) {
-            b.classList.toggle('active', b.dataset.channel === state.channel);
-          });
-          if (state.category !== 'all' && state.category.split('|')[0] !== state.channel) {
-            state.category = 'all';
-            $('categorySel').value = 'all';
-          }
-        }
-        state.tab = 'total';
-        state.q = chip.dataset.word;
-        $('searchInput').value = chip.dataset.word;
-        state.shown = 100;
-        render();
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+      // 统一的下钻入口：点词 / 结构 / 套路 / 类别 → 看命中作品并排序
+      var drillEl = e.target.closest('[data-drill]');
+      if (drillEl) {
+        var kind = drillEl.dataset.drill;
+        var key = drillEl.dataset.key || drillEl.dataset.word;
+        var label = drillEl.dataset.label || key;
+        if (kind && key) { state.drillSort = 'read'; state.drillShown = 60; openWordDrill(kind, key, label); return; }
+      }
+      var aiStyle = e.target.closest('[data-ai-style]');
+      if (aiStyle && state.llmData && state.llmData.items) {
+        var sc = state.llmData.items.filter(function (x) { return x.style === aiStyle.dataset.aiStyle; })
+          .map(function (x) { return x.id; });
+        openIdDrill('AI 套路「' + aiStyle.dataset.aiStyle + '」', sc, 'AI 归纳的套路类型');
         return;
       }
-      var item = e.target.closest('.catchy-item[data-id], .meme-ex[data-id]');
+      var item = e.target.closest('.catchy-item[data-id], .meme-ex[data-id], .ai-item[data-id]');
       if (item) { openDrawer(item.dataset.id); return; }
       var tr = e.target.closest('tr[data-id]');
       if (tr) openDrawer(tr.dataset.id);
+    });
+
+    // 下钻作品清单：排序、加载更多、收起、在总榜查看
+    $('wordDrillSort').addEventListener('click', function (e) {
+      var btn = e.target.closest('button[data-sort]');
+      if (!btn) return;
+      state.drillSort = btn.dataset.sort;
+      if (state.drill) {
+        var list = sortBookList(state.books.filter(function (b) { return state.drill.ids[b.id]; }), state.drillSort);
+        state.drill.list = list;
+        $('wordDrillSort').innerHTML = sortToolsHTML('wordDrillSortSeg', state.drillSort, false);
+        var shown = list.slice(0, state.drillShown || 60);
+        $('wordDrillBody').innerHTML = bookDetailRows(shown, 0);
+        $('wordDrillMoreWrap').hidden = list.length <= shown.length;
+        $('wordDrillMore').textContent = '加载更多（已显示 ' + shown.length + ' / ' + list.length + '）';
+      }
+    });
+    $('wordDrillMore').addEventListener('click', function () {
+      state.drillShown = (state.drillShown || 60) + 100;
+      if (state.drill) {
+        var shown = state.drill.list.slice(0, state.drillShown);
+        $('wordDrillBody').innerHTML = bookDetailRows(shown, 0);
+        $('wordDrillMoreWrap').hidden = state.drill.list.length <= shown.length;
+        $('wordDrillMore').textContent = '加载更多（已显示 ' + shown.length + ' / ' + state.drill.list.length + '）';
+      }
+    });
+    $('wordDrillClose').addEventListener('click', function () { $('wordDrill').hidden = true; });
+    $('wordDrillOpenAll').addEventListener('click', function () {
+      if (!state.drill) return;
+      var d = state.drill;
+      if (d.kind === 'titleWords' || d.kind === 'abstractWords' || d.kind === 'memes' || d.kind === 'prefix') {
+        state.tab = 'total';
+        state.q = d.key;
+        $('searchInput').value = d.key;
+        state.shown = 100;
+        render();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    });
+    $('wordDrillBody').addEventListener('click', tableClick);
+
+    // 标签详情排序与加载更多
+    $('tagSortTools').addEventListener('click', function (e) {
+      var btn = e.target.closest('button[data-sort]');
+      if (!btn) return;
+      state.tagDetailSort = btn.dataset.sort;
+      if (state.tagsData) renderTagDetail(state.tagsData);
+    });
+    $('tagLoadMore').addEventListener('click', function () {
+      state.tagDetailShown = (state.tagDetailShown || 60) + 100;
+      if (state.tagsData) renderTagDetail(state.tagsData);
     });
     $('evList').addEventListener('click', function (e) {
       var item = e.target.closest('.ev-item[data-id]');

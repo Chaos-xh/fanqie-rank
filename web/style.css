@@ -579,3 +579,41 @@ a { color: inherit; }
   .trend-cols { grid-template-columns: 1fr; gap: 10px; }
   .ana-bar { align-items: flex-start; }
 }
+
+/* 简介套路 / 热梗类别卡片 */
+.style-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+.style-card { text-align: left; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: 12px 14px; cursor: pointer; transition: border-color .15s, box-shadow .15s; font-family: inherit; }
+.style-card:hover { border-color: var(--accent); box-shadow: var(--shadow); }
+.style-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.style-card-top h4 { margin: 0; font-size: 14px; }
+.style-cnt { font-size: 11px; color: var(--ink-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.style-desc { margin: 5px 0 7px; font-size: 12px; color: var(--ink-3); line-height: 1.5; }
+.style-meta { font-size: 11px; color: var(--ink-2); margin-bottom: 6px; font-variant-numeric: tabular-nums; }
+.style-words { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+.style-ex { font-size: 11px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drill-word, .clickable-row td:first-child .word-link, .drill-cat { cursor: pointer; }
+.drill-cat { cursor: pointer; }
+.clickable-row:hover td { background: #fbfaf8; }
+
+/* 下钻作品清单 */
+.drill-tools { margin: 8px 0 12px; }
+.drill-head-actions { display: flex; gap: 12px; align-items: center; }
+#wordDrill .list-desc { margin: 0 0 8px; }
+#tagDetail { margin-top: 16px; }
+
+/* AI 深度分析（大模型逐本解析） */
+.ai-list { display: flex; flex-direction: column; gap: 9px; }
+.ai-item { display: flex; gap: 12px; align-items: flex-start; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: 12px 14px; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+.ai-item:hover { border-color: var(--accent); box-shadow: var(--shadow); }
+.ai-rank { width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; flex: none; font-size: 12px; font-weight: 700; color: var(--ink-3); background: var(--line-2); font-variant-numeric: tabular-nums; }
+.ai-item:nth-child(1) .ai-rank { background: #fde8c8; color: #9a5b00; }
+.ai-item:nth-child(2) .ai-rank { background: #eceef2; color: #5a6474; }
+.ai-item:nth-child(3) .ai-rank { background: #f8e3d3; color: #96502a; }
+.ai-main { flex: 1; min-width: 0; }
+.ai-title { font-size: 14px; font-weight: 600; color: var(--ink); margin-bottom: 5px; }
+.ai-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-bottom: 6px; }
+.ai-read { font-size: 11px; color: var(--ink-3); margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.chip-style { background: #f0eafb; color: #6b46a8; }
+.ai-summary { font-size: 12px; color: var(--ink-2); line-height: 1.6; margin-bottom: 5px; }
+.ai-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.ai-audience { font-size: 11px; color: var(--ink-3); margin-right: 4px; }

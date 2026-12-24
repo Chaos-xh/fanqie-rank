@@ -151,6 +151,7 @@
           <h3 id="tagDetailTitle"></h3>
           <button class="link-btn" id="tagOpenAll">查看该标签全部作品 →</button>
         </div>
+        <div class="drill-tools" id="tagSortTools"></div>
         <div class="table-wrap">
           <table class="rank-table">
             <thead>
@@ -169,6 +170,7 @@
             <tbody id="tagBody"></tbody>
           </table>
         </div>
+        <div class="load-more" id="tagLoadMoreWrap" hidden><button id="tagLoadMore">加载更多</button></div>
       </div>
     </section>
 
@@ -190,9 +192,40 @@
           <button data-wsub="abstract">简介分析</button>
           <button data-wsub="memes">热梗榜</button>
           <button data-wsub="trends">风向趋势</button>
+          <button data-wsub="ai">AI 深度分析</button>
         </div>
       </div>
       <div id="wordsBody"></div>
+      <div class="cat-detail" id="wordDrill" hidden>
+        <div class="cat-detail-head">
+          <h3 id="wordDrillTitle"></h3>
+          <div class="drill-head-actions">
+            <button class="link-btn" id="wordDrillOpenAll">在总榜查看 →</button>
+            <button class="link-btn" id="wordDrillClose">收起</button>
+          </div>
+        </div>
+        <p class="list-desc" id="wordDrillDesc"></p>
+        <div class="drill-tools" id="wordDrillSort"></div>
+        <div class="table-wrap">
+          <table class="rank-table">
+            <thead>
+              <tr>
+                <th class="c-rank">排名</th>
+                <th class="c-book">作品</th>
+                <th class="c-cat">频道 / 题材</th>
+                <th class="c-status">状态</th>
+                <th class="c-num c-word">字数</th>
+                <th class="c-num">在读</th>
+                <th class="c-num c-peak" title="跟踪期峰值：从建库之日起记录的最高在读，不是历史真实巅峰">峰值在读</th>
+                <th class="c-num c-delta">日增</th>
+                <th class="c-change c-delta">排名变化</th>
+              </tr>
+            </thead>
+            <tbody id="wordDrillBody"></tbody>
+          </table>
+        </div>
+        <div class="load-more" id="wordDrillMoreWrap" hidden><button id="wordDrillMore">加载更多</button></div>
+      </div>
     </section>
 
     <section id="panelMulti" hidden>
