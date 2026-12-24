@@ -51,13 +51,23 @@ jobs:
       - name: 分析书名 / 简介热词
         run: python analyze.py
 
-      - name: 提交数据库（保留历史）
+      - name: AI 深度分析（可选，需配置 LLM_API_KEY；未配置自动跳过）
+        run: python analyze_llm.py
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_BASE_URL: ${{ secrets.LLM_BASE_URL }}
+          LLM_MODEL: ${{ secrets.LLM_MODEL }}
+          LLM_MAX_PER_CHANNEL: ${{ secrets.LLM_MAX_PER_CHANNEL }}
+
+      - name: 提交数据库与 AI 缓存（保留历史）
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/fanqie.db
+          git add -A -- data/fanqie.db data/llm_cache.json
           if git diff --cached --quiet; then
-            echo "数据库没有变化"
+            echo "数据库与缓存没有变化"
           else
             git commit -m "data: 更新 $(date +%F) 榜单快照"
             git pull --rebase --autostash origin main
