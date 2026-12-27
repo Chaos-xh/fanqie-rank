@@ -58,7 +58,7 @@ RANK_TYPE_NAMES = {"new": "新书榜", "read": "阅读榜"}
 
 PAGE_LIMIT = 50
 SLEEP_SEC = 1.2
-MAX_RETRY = 3
+MAX_RETRY = 4
 
 WORD_200K = 200000
 WORD_1M = 1000000
@@ -84,8 +84,23 @@ def http_get(url: str, timeout: int = 25) -> bytes:
                 return raw
         except Exception as e:  # noqa: BLE001
             last_err = e
-            time.sleep(2 + attempt * 3)
+            if attempt < MAX_RETRY - 1:
+                time.sleep(2 + attempt * 3)
     raise RuntimeError(f"请求失败 {url}: {last_err}")
+
+
+def fetch_rank_meta_with_retry(rounds: int = 3, gap: int = 8) -> dict:
+    """榜单首页偶发网络/结构抖动时多轮重试，避免单次失败拖垮整次采集。"""
+    last_err = None
+    for r in range(rounds):
+        try:
+            return fetch_rank_meta()
+        except Exception as e:  # noqa: BLE001
+            last_err = e
+            print(f"[meta] 第 {r + 1}/{rounds} 轮获取失败: {e}")
+            if r < rounds - 1:
+                time.sleep(gap)
+    raise RuntimeError(f"榜单首页获取失败（已重试 {rounds} 轮）: {last_err}")
 
 
 def fetch_json(url: str) -> dict:
@@ -355,7 +370,7 @@ def ensure_baseline(conn: sqlite3.Connection) -> None:
 
 def collect(force: bool = False) -> dict:
     os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
-    meta = fetch_rank_meta()
+    meta = fetch_rank_meta_with_retry()
     stat_date = meta["stat_date"]
     version = meta["rank_version"]
     print(f"[meta] 统计截止日 {stat_date} | 榜单版本 {version} | 分类 男频{len(meta['categories']['male'])} 女频{len(meta['categories']['female'])}")
