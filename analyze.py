@@ -74,18 +74,52 @@ MEME_WORDS = [
 
 # 热梗 / 网文套路词库（分类扫描书名 + 简介；可继续往下加词）
 MEME_DICT = [
-    ("穿越 / 重生", ["重生", "穿越", "穿书", "快穿", "魂穿", "转生", "回到过去", "重生后", "回到", "穿成", "穿进"]),
-    ("系统 / 金手指", ["系统", "签到", "打卡", "抽奖", "模拟器", "面板", "外挂", "金手指", "天赋", "觉醒", "异能", "空间", "灵泉", "神级", "满级"]),
-    ("女频情感", ["先婚后爱", "追妻火葬场", "追夫火葬场", "白月光", "替身", "真假千金", "带球跑", "团宠", "马甲", "双强", "大女主", "甜宠", "暗恋", "闪婚", "离婚", "退婚", "断亲", "豪门", "真假少爷", "萌宝", "奶爸", "后妈", "青梅竹马", "破镜重圆", "契约婚姻", "隐婚", "娇妻", "病娇"]),
-    ("男频爽文", ["无敌", "最强", "神豪", "首富", "逆袭", "打脸", "扮猪吃虎", "开局", "高武", "修仙", "炼丹", "御兽", "剑修", "洪荒", "封神", "三国", "西游", "克苏鲁", "规则怪谈", "无限流", "末世", "末日", "丧尸", "囤货", "天灾", "国运", "天幕", "反派", "炮灰", "师尊", "师妹", "师姐"]),
-    ("都市 / 年代", ["都市", "职场", "打工人", "老板", "相亲", "年代", "七零", "八零", "知青", "下乡", "赶山", "赶海", "种田", "神医", "透视", "鉴宝", "古玩", "风水", "玄学", "直播", "弹幕", "热搜", "全网", "综艺", "娱乐圈", "恋综"]),
-    ("热梗 / 网感", ["摆烂", "躺平", "摸鱼", "破防", "发疯", "抽象", "整活", "偷感", "班味", "松弛感", "吗喽", "显眼包", "社死", "离谱", "不对劲", "笑死", "救命", "求求", "完了", "坏了", "反了", "已读乱回", "纯爱战神", "恋爱脑", "精神状态", "泰裤辣", "遥遥领先", "老六", "小孩哥", "小孩姐", "公主请", "内卷", "麻了", "哭了", "裂开", "炸了", "慌得一批", "颠", "疯批"]),
-    ("玄幻 / 科幻", ["西幻", "脑洞", "赛博", "机甲", "星际", "诡异", "怪谈", "副本", "灵气复苏", "诡异复苏", "神话", "仙侠", "武侠", "魔法", "异世界"]),
+    ("穿越 / 重生", ["重生", "穿越", "穿书", "快穿", "魂穿", "转生", "回到过去", "重生后", "回到", "穿成", "穿进", "重回", "再活一次", "回到当年", "重来一次", "带记忆", "前世"]),
+    ("系统 / 金手指", ["系统", "签到", "打卡", "抽奖", "模拟器", "面板", "外挂", "金手指", "天赋", "觉醒", "异能", "空间", "灵泉", "神级", "满级", "绑定", "任务", "奖励", "兑换", "商城", "属性点", "无敌", "一键", " fork", "读档", "复活", " editing", "buff", "芯片"]),
+    ("女频情感", ["先婚后爱", "追妻火葬场", "追夫火葬场", "白月光", "替身", "真假千金", "带球跑", "团宠", "马甲", "双强", "大女主", "甜宠", "暗恋", "闪婚", "离婚", "退婚", "断亲", "豪门", "真假少爷", "萌宝", "奶爸", "后妈", "青梅竹马", "破镜重圆", "契约婚姻", "隐婚", "娇妻", "病娇", "omen", "孕", "带崽", "单亲", "前夫", "前妻", "渣男", "渣女", "醋", "心动", "沦陷", "偏执", "占有欲", "救命恩人", "抱养", "认亲"]),
+    ("男频爽文", ["无敌", "最强", "神豪", "首富", "逆袭", "打脸", "扮猪吃虎", "开局", "高武", "修仙", "炼丹", "御兽", "剑修", "洪荒", "封神", "三国", "西游", "克苏鲁", "规则怪谈", "无限流", "末世", "末日", "丧尸", "囤货", "天灾", "国运", "天幕", "反派", "炮灰", "师尊", "师妹", "师姐", "横推", "碾压", "吊打", "一拳", "秒杀", "举世", "全服", "登顶", "称霸", "归来", "隐藏身份", "大佬", "跪", "求饶", "退婚", "当众"]),
+    ("都市 / 年代", ["都市", "职场", "打工人", "老板", "相亲", "年代", "七零", "八零", "九零", "知青", "下乡", "赶山", "赶海", "种田", "神医", "透视", "鉴宝", "古玩", "风水", "玄学", "直播", "弹幕", "热搜", "全网", "综艺", "娱乐圈", "恋综", "高考", "公务员", "创业", "买房", "拆迁", "系统", "神医", "赘婿", "上门女婿", "倒插门", "兵王", "特种兵", "保镖", "司机", "神偷", "赌石", "收藏"]),
+    ("热梗 / 网感", ["摆烂", "躺平", "摸鱼", "破防", "发疯", "抽象", "整活", "偷感", "班味", "松弛感", "吗喽", "显眼包", "社死", "离谱", "不对劲", "笑死", "救命", "求求", "完了", "坏了", "反了", "已读乱回", "纯爱战神", "恋爱脑", "精神状态", "泰裤辣", "遥遥领先", "老六", "小孩哥", "小孩姐", "公主请", "内卷", "麻了", "哭了", "裂开", "炸了", "慌得一批", "颠", "疯批", "尊嘟假嘟", "泰裤辣", " City不City", "糊弄学", "脆皮", "淡人", "浓人", "窝囊", "受气包", "发癫", "硬控", "拿捏", "拿捏了", "白给", "血亏", "赢麻", "真香", "打工人", "尊贵", "电子榨菜", "搭子", "显眼", "纯恨", "其貌不扬", "老实人", "反骨", "显眼包", "大冤种", "冤种", "纯爱", "发疯文学"]),
+    ("玄幻 / 科幻", ["西幻", "脑洞", "赛博", "机甲", "星际", "诡异", "怪谈", "副本", "灵气复苏", "诡异复苏", "神话", "仙侠", "武侠", "魔法", "异世界", "修真", "练气", "筑基", "金丹", "元婴", "化神", "渡劫", "飞升", "剑圣", "魔王", "勇者", "精灵", "龙族", "丧尸", "废土", "星舰", "联邦", "文明", "纪元", "高维", "克苏鲁", "旧日", "邪神"]),
+    ("悬疑 / 脑洞", ["悬疑", "推理", "密室", "凶手", "真相", "反转", "惊悚", "恐怖", "灵异", "rule", "规则", "怪谈", "逃生", "存活", "活下去", "不要", "禁止", "违禁", "调查", "失踪", "连环", "案发现场", " detective", "剧本杀", "无限流", "闯关", "的要求", "存活率", "死亡"]),
 ]
+# 去掉误入的英文碎片与空白
+MEME_DICT = [(c, [w.strip() for w in ws if w.strip() and not any(ord(ch) < 128 for ch in w)]) for c, ws in MEME_DICT]
 MEME_CATEGORY: dict[str, str] = {}
 for _cat, _ws in MEME_DICT:
     for _w in _ws:
         MEME_CATEGORY.setdefault(_w, _cat)
+
+# 简介「套路 / 叙事风格」分类规则（基于关键词与句式的零成本规则版；不调用任何大模型）
+# 每本简介可命中多个套路，展示时按命中词数取主套路，并支持按套路下钻看作品
+ABSTRACT_STYLES = [
+    ("opening", "开局冲突型", "一上来就抛危机/转折，用强冲突开场抓人",
+     ["开局", "一睁眼", "睁眼", "醒来", "一觉醒来", "刚", "就被", "直接被", "被迫", "被扔", "被丢", "坠", "死里逃生", "绝境", "醒来发现", "穿越成", "重生在", "一穿越", "一重生", "还没反应过来", "第一天"]),
+    ("rebirth", "重生复仇型", "带前世记忆重来，主打打脸、清算与翻盘",
+     ["重生", "前世", "上一世", "重来一次", "重回", "复仇", "报仇", "手撕", "清算", "血债", "后悔莫及", "前夫", "前妻", "渣男", "渣女", "白眼狼", "退婚", "悔婚", "上辈子", "重活", "再活一次"]),
+    ("system", "系统金手指型", "绑定系统/面板/签到，靠外挂与任务推进",
+     ["系统", "绑定", "签到", "面板", "任务", "奖励", "抽奖", "兑换", "商城", "金手指", "外挂", "属性", "积分", "打卡", "满级", "无敌", "一键", "外挂", "读档", "复活"]),
+    ("romance", "情感拉扯型", "围绕婚恋、CP、白月光/替身等关系线展开",
+     ["先婚后爱", "追妻", "追夫", "火葬场", "白月光", "替身", "暗恋", "心动", "沦陷", "甜宠", "宠溺", "偏执", "占有欲", "吃醋", "夫君", "娘子", "王爷", "总裁", "少爷", "夫人", "未婚夫", "未婚妻", "青梅竹马", "破镜重圆", "契约", "隐婚", "闪婚", "离婚", "谈恋爱", "喜欢上", "爱上了"]),
+    ("suspense", "悬疑钩子型", "用问句、秘密、反常设定制造悬念与好奇",
+     ["为什么", "究竟", "到底", "真相", "秘密", "竟然", "没想到", "失踪", "死了", "凶手", "诡异", "不对劲", "不要", "禁止", "规则", "怪谈", "存活", "活下去", "谁能", "没人知道", "背后", "？", "?"]),
+    ("survival", "末世求生型", "末日/灾变下囤货、建安全屋、打怪求生",
+     ["末世", "末日", "丧尸", "囤货", "物资", "安全屋", "天灾", "灾变", "冰封", "废土", "幸存者", "异能", "觉醒", "进化", "病毒的", "瘟疫", "饥荒", "极寒", "高温", "陨石", "建造", "庇护所"]),
+    ("farming", "种田经营型", "经营、致富、年代日常与慢节奏建设",
+     ["种田", "经营", "开店", "致富", "发家", "年代", "七零", "八零", "九零", "知青", "下乡", "赶山", "赶海", "供销社", "粮票", "灵田", "基建", "建设", "养鸡", "养猪", "摆摊", "小卖部", "承包", "拆迁", "盖房", "过日子"]),
+    ("face", "爽点打脸型", "扮猪吃虎、马甲曝光、众人震惊的爽感结构",
+     ["打脸", "扮猪吃虎", "马甲", "掉马", "震惊", "全城", "全网", "全场", "众人", "跪", "求饶", "碾压", "吊打", "横推", "一拳", "秒杀", "不屑", "看不起", "后悔", "悔不当初", "身份曝光", "原来他", "居然是"]),
+    ("cultivation", "修炼升级型", "修仙炼丹、境界突破、宗门师徒体系",
+     ["修仙", "修真", "炼丹", "筑基", "金丹", "元婴", "渡劫", "飞升", "灵根", "宗门", "师尊", "师姐", "师妹", "剑修", "武道", "高武", "境界", "突破", "血脉", "妖兽", "功法", "灵气", "丹药", "秘境"]),
+    ("world", "宏大设定型", "以世界观、纪元、国运、群像铺陈为主",
+     ["世界", "纪元", "文明", "国运", "天幕", "全球", "全民", "降临", "复苏", "神话", "神明", "旧日", "克苏鲁", "星海", "机甲", "星际", "联邦", "帝国", "历史", "王朝", "乱世", "诸侯", "众生", "人类"]),
+    ("comedy", "沙雕反差型", "口语化、搞怪、反差与玩梗的轻松基调",
+     ["搞笑", "沙雕", "反差", "离谱", "社死", "破防", "笑死", "整活", "发疯", "摆烂", "躺平", "咸鱼", "摸鱼", "不科学", "吐槽", "坑", "忽悠", "戏精", "戏精", "戏弄", "倒霉", "惨", "离大谱", "玩梗"]),
+]
+STYLE_KEYS = [s[0] for s in ABSTRACT_STYLES]
+STYLE_LABELS = {s[0]: s[1] for s in ABSTRACT_STYLES}
+STYLE_DESCS = {s[0]: s[2] for s in ABSTRACT_STYLES}
+STYLE_WORDS = {s[0]: s[3] for s in ABSTRACT_STYLES}
 
 QUESTION_WORDS = ["怎么", "为什么", "为何", "难道", "谁", "什么", "哪", "吗", "?", "？"]
 CONTRAST_WORDS = ["却", "竟", "原来", "没想到", "结果", "偏偏", "反被", "居然", "竟然", "反而", "不料", "谁知", "但是", "但", "可是", "偏偏"]
@@ -547,6 +581,138 @@ def analyze_memes(books_sub: list[dict], overall_avg: float, with_channel_counts
     return out[:40]
 
 
+# ---------------- 简介套路分类 + 下钻索引 ----------------
+def book_style_hits(text: str) -> dict[str, list[str]]:
+    """返回 {styleKey: [命中的词]}，基于规则词库（零成本，不调用大模型）。"""
+    hits: dict[str, list[str]] = {}
+    for key, _label, _desc, words in ABSTRACT_STYLES:
+        m = [w for w in words if w in text]
+        if m:
+            hits[key] = m
+    return hits
+
+
+def analyze_styles(books_sub: list[dict], overall_avg: float):
+    """按套路汇总作品数、在读表现、男女频分布与代表作品。"""
+    stat: dict[str, dict] = {k: {"books": [], "words": defaultdict(int)} for k in STYLE_KEYS}
+    for b in books_sub:
+        text = (b["title"] or "") + " " + (b["abstract"] or "")
+        hits = book_style_hits(text)
+        for key, ws in hits.items():
+            s = stat[key]
+            s["books"].append(b)
+            for w in ws:
+                s["words"][w] += 1
+    out = []
+    n = len(books_sub)
+    for key, label, desc, _words in ABSTRACT_STYLES:
+        s = stat[key]
+        bs = s["books"]
+        reads = [x["read"] for x in bs]
+        avg = sum(reads) / len(reads) if reads else 0
+        male = sum(1 for x in bs if x.get("channel") == "male")
+        female = sum(1 for x in bs if x.get("channel") == "female")
+        top = sorted(bs, key=lambda x: -x["read"])[:3]
+        top_words = sorted(s["words"].items(), key=lambda kv: (-kv[1], -len(kv[0])))[:8]
+        out.append({
+            "key": key, "label": label, "desc": desc,
+            "count": len(bs), "share": round(len(bs) / n * 100, 1) if n else 0,
+            "readTotal": sum(reads),
+            "avgRead": int(avg),
+            "lift": round(avg / overall_avg, 2) if overall_avg else 0,
+            "maleCount": male, "femaleCount": female,
+            "topWords": [w for w, _ in top_words],
+            "examples": [{"id": x["id"], "title": x["title"], "readCount": x["read"]} for x in top],
+        })
+    out.sort(key=lambda x: -x["count"])
+    return out
+
+
+def analyze_meme_categories(memes_all: list[dict], books_sub: list[dict], overall_avg: float):
+    """把热梗按类别汇总：类别下命中作品数、在读表现、男女频、代表梗与代表作品。"""
+    by_cat: dict[str, list[dict]] = defaultdict(list)
+    for m in memes_all:
+        by_cat[m["cat"]].append(m)
+    out = []
+    for cat, items in by_cat.items():
+        words = {m["w"] for m in items}
+        bs = [b for b in books_sub if any(w in (b["title"] or "") or w in (b["abstract"] or "") for w in words)]
+        reads = [b["read"] for b in bs]
+        avg = sum(reads) / len(reads) if reads else 0
+        male = sum(1 for b in bs if b.get("channel") == "male")
+        female = sum(1 for b in bs if b.get("channel") == "female")
+        top = sorted(bs, key=lambda b: -b["read"])[:3]
+        out.append({
+            "cat": cat,
+            "memeCount": len(items),
+            "count": len(bs),
+            "share": round(len(bs) / len(books_sub) * 100, 1) if books_sub else 0,
+            "avgRead": int(avg),
+            "lift": round(avg / overall_avg, 2) if overall_avg else 0,
+            "maleCount": male, "femaleCount": female,
+            "topMemes": [m["w"] for m in items[:8]],
+            "examples": [{"id": b["id"], "title": b["title"], "readCount": b["read"]} for b in top],
+        })
+    out.sort(key=lambda x: -x["count"])
+    return out
+
+
+def build_drill(books: list[dict], title_outs: dict, abstract_outs: dict, memes_outs: dict) -> dict:
+    """构建倒排索引，供前端「点词/点结构/点套路 → 看具体作品并排序」按需加载。
+
+    title_outs / abstract_outs / memes_outs 均为 {频道: 该频道的分析结果}（all / male / female）。
+    这里把三个频道的词表合并后统一建索引：全频道和男频 / 女频榜单里出现的热词、热梗、前缀都能命中。
+    （之前只传了 all 频道，导致切到男频 / 女频后有一批热词点进去是 0 本。）
+    """
+    drill: dict[str, dict[str, list[str]]] = {
+        "styles": defaultdict(list),
+        "memes": defaultdict(list),
+        "memeCats": defaultdict(list),
+        "titleWords": defaultdict(list),
+        "abstractWords": defaultdict(list),
+        "features": defaultdict(list),
+        "prefix": defaultdict(list),
+    }
+    meme_words: dict[str, str] = {}
+    for m_out in (memes_outs or {}).values():
+        for m in (m_out or []):
+            meme_words.setdefault(m["w"], m["cat"])
+    title_words: set[str] = set()
+    for t_out in (title_outs or {}).values():
+        for x in (t_out or {}).get("hot", []):
+            title_words.add(x["w"])
+    abstract_words: set[str] = set()
+    for a_out in (abstract_outs or {}).values():
+        for x in (a_out or {}).get("hot", []):
+            abstract_words.add(x["w"])
+    for b in books:
+        bid = b["id"]
+        t = b["title"] or ""
+        a = b["abstract"] or ""
+        text = t + " " + a
+        for key in book_style_hits(text):
+            drill["styles"][key].append(bid)
+        for w, cat in meme_words.items():
+            if w in t or w in a:
+                drill["memes"][w].append(bid)
+                drill["memeCats"][cat].append(bid)
+        for w in title_words:
+            if w in t:
+                drill["titleWords"][w].append(bid)
+        for w in abstract_words:
+            if w in a:
+                drill["abstractWords"][w].append(bid)
+        for f in title_features(t):
+            drill["features"][f].append(bid)
+        parts = COLON_RE.split(t, 1)
+        if len(parts) == 2:
+            pre = parts[0].strip()
+            if 1 <= len(pre) <= 8:
+                drill["prefix"][pre].append(bid)
+    # 去重（同一本书可能多次命中同一倒排项）
+    return {k: {w: list(dict.fromkeys(ids)) for w, ids in d.items()} for k, d in drill.items()}
+
+
 # ---------------- 热词趋势（对比周期基准快照） ----------------
 def build_gram_map(books_sub: list[dict], kind: str) -> dict[str, set]:
     m: dict[str, set] = {}
@@ -727,6 +893,17 @@ def main():
             print("[analyze] word_daily 写入失败：", e)
     conn.close()
 
+    # 简介套路分类 + 热梗类别综合分析（分频道）
+    styles_out = {}
+    meme_cats_out = {}
+    for ch, bs in channel_books.items():
+        avg = (sum(b["read"] for b in bs) / len(bs)) if bs else 0
+        styles_out[ch] = analyze_styles(bs, avg)
+        meme_cats_out[ch] = analyze_meme_categories(memes_out[ch], bs, avg)
+    # 下钻倒排索引（点任意词 / 结构 / 套路 → 看具体作品并排序）
+    # 合并 all / male / female 三套词表，保证切到男频、女频后点热词也能命中作品
+    drill = build_drill(books, title_out, abstract_out, memes_out)
+
     out = {
         "generatedAt": now_cn(),
         "statDate": latest,
@@ -738,6 +915,9 @@ def main():
         "abstract": abstract_out,
         "memes": memes_out,
         "memeDict": [{"cat": c, "words": ws} for c, ws in MEME_DICT],
+        "memeCategories": meme_cats_out,
+        "styles": styles_out,
+        "styleMeta": [{"key": k, "label": l, "desc": d, "words": w} for k, l, d, w in ABSTRACT_STYLES],
         "trends": trends_out,
         "filters": {
             "titleHot": title_out["all"]["filters"]["titleHot"],
@@ -750,7 +930,10 @@ def main():
     path = os.path.join(WEB_DATA, "words.json")
     with open(path, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
-    print(f"[analyze] 书名热词 {len(title_out['all']['hot'])} | 前缀 {len(title_out['all']['prefix'])} | 网感榜 {len(title_out['all']['catchy'])} | 简介热词 {len(abstract_out['all']['hot'])} | 输出 {path}")
+    drill_path = os.path.join(WEB_DATA, "drill.json")
+    with open(drill_path, "w", encoding="utf-8") as f:
+        json.dump(drill, f, ensure_ascii=False, separators=(",", ":"))
+    print(f"[analyze] 书名热词 {len(title_out['all']['hot'])} | 前缀 {len(title_out['all']['prefix'])} | 网感榜 {len(title_out['all']['catchy'])} | 简介热词 {len(abstract_out['all']['hot'])} | 热梗 {len(memes_out['all'])} | 简介套路 {len(styles_out['all'])} | drill {len(drill['styles'])} 套路/{len(drill['memes'])} 梗 | 输出 {path}, {drill_path}")
 
 
 if __name__ == "__main__":

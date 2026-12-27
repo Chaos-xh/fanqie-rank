@@ -456,7 +456,7 @@ def main():
             "readCount": r["read_count"],
             "wordNumber": r["word_number"],
             "creationStatus": r["creation_status"],
-            "abstract": (r["abstract"] or "")[:110],
+            "abstract": r["abstract"] or "",
             "peakRead": r["peak_read"],
             "peakDate": r["peak_date"],
             "peakWord": r["peak_word"],
@@ -552,6 +552,7 @@ def main():
 
     def build_tag_entries(channel: str | None):
         stat = defaultdict(lambda: {"count": 0, "readTotal": 0, "deltaTotal": 0, "growthCount": 0, "newCount": 0,
+                                    "male": 0, "female": 0,
                                     "hist": defaultdict(lambda: [0, 0]), "books": []})
         for b in books:
             if channel and b["channel"] != channel:
@@ -561,6 +562,10 @@ def main():
                 s["count"] += 1
                 s["readTotal"] += b["readCount"]
                 s["books"].append(b)
+                if b["channel"] == "male":
+                    s["male"] += 1
+                elif b["channel"] == "female":
+                    s["female"] += 1
                 if b["delta"] is not None:
                     s["deltaTotal"] += b["delta"]
                     if b["delta"] > 0:
@@ -609,6 +614,8 @@ def main():
                     "delta30Count": tc30,
                     "newCount": s["newCount"],
                     "mainCount": main_cnt,
+                    "maleCount": s["male"],
+                    "femaleCount": s["female"],
                     "history": hist_list,
                     "topBooks": [{"id": x["id"], "title": x["title"], "readCount": x["readCount"], "delta": x["delta"]} for x in top],
                     "topDelta": ({"id": top_delta[0]["id"], "title": top_delta[0]["title"], "delta": top_delta[0]["delta"]} if top_delta else None),
