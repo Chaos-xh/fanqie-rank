@@ -34,6 +34,7 @@ jobs:
 
       - name: 抓取当日榜单快照
         run: python collect.py
+        timeout-minutes: 30
 
       - name: 抓取其他渠道榜单（起点 / 七猫 / 热搜；单个渠道失败不影响整体）
         run: python collect_multi.py
