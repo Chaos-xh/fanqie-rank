@@ -383,6 +383,22 @@ a { color: inherit; }
 .tag-total small { font-size: 11px; color: var(--ink-3); font-weight: 400; margin-left: 3px; }
 .tag-meta { color: var(--ink-2); font-size: 12px; margin-top: 3px; }
 .tag-top { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); font-size: 12px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 标签频道标记：男频 / 女频 / 男女通用 */
+.tchan { display: inline-block; padding: 0 6px; border-radius: 5px; font-size: 10px; font-weight: 600; line-height: 17px; vertical-align: 1px; margin-left: 3px; white-space: nowrap; }
+.tchan-male { background: #e7f0fb; color: #1e5fa8; }
+.tchan-female { background: #fbe9ef; color: #a83a63; }
+.tchan-both { background: #f0eafb; color: #6b46a8; }
+.tag-detail-top { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; }
+.tag-top-label { font-size: 12px; color: var(--ink-3); margin-right: 2px; }
+.tag-top-book { border: 1px solid var(--line); background: var(--surface); border-radius: 7px; padding: 3px 9px; font-size: 12px; color: var(--ink-2); cursor: pointer; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag-top-book:hover { border-color: var(--accent); color: var(--accent); }
+/* 下钻结果里直接显示的书名简介 */
+.book-abs-inline { font-size: 11px; color: var(--ink-3); line-height: 1.55; margin-top: 3px; max-width: 520px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.drill-switch { margin-left: 8px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+@media (max-width: 720px) {
+  .book-abs-inline { max-width: 260px; }
+  #tagTools { justify-content: flex-start; }
+}
 
 .ana-section { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; margin-bottom: 14px; box-shadow: var(--shadow); }
 .ana-head h3 { margin: 0 0 4px; font-size: 16px; }

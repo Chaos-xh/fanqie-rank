@@ -24,6 +24,7 @@
     history: null,
     events: null,
     tagSort: 'read',
+    tagChan: 'all',
     tagSel: null,
     tagDetailSort: 'read',
     tagDetailShown: 60,
@@ -34,6 +35,8 @@
     wordsChannel: 'all',
     wordsSub: 'title',
     wordsPeriod: 'week',
+    wordsShowAbs: false,
+    drillOpenAll: false,
     multiData: null,
     multiChannel: 'qidian',
     multiBoard: 'sanjiang',
@@ -366,11 +369,18 @@
     var q = state.q.trim().toLowerCase();
     var type = currentTabType();
     var cat = state.category;
+    // 从「文本分析」下钻点「在总榜查看」时，state.drillOpenAll 标记这次搜索来自倒排索引：
+    // 直接复用 drill.ids 里命中的作品，而不是按关键词模糊匹配（简介热词、热梗可能漏掉只出现在书名里的作品）
+    var inDrill = state.tab === 'total' && state.drillOpenAll && state.drill && state.drill.ids && state.drill.key &&
+      state.drill.key.toLowerCase() === q && q;
     var out = state.books.filter(function (b) {
       if (state.channel !== 'all' && b.channel !== state.channel) return false;
       if (type !== 'all' && b.rankType !== type) return false;
       if (cat !== 'all' && (b.channel + '|' + b.categoryId) !== cat) return false;
-      if (q && b.title.toLowerCase().indexOf(q) < 0 && b.author.toLowerCase().indexOf(q) < 0 &&
+      if (q && inDrill) {
+        if (!state.drill.ids[b.id]) return false;
+      } else if (q && b.title.toLowerCase().indexOf(q) < 0 && b.author.toLowerCase().indexOf(q) < 0 &&
+          !(b.abstract && b.abstract.toLowerCase().indexOf(q) >= 0) &&
           !(b.tags && b.tags.join(' ').toLowerCase().indexOf(q) >= 0)) return false;
       if (state.tab === 'done' && b.creationStatus !== 0) return false;
       if (state.tab === 'wordlen' && !inBucket(b.wordNumber, state.wordBucket)) return false;
@@ -436,7 +446,7 @@
       btn.classList.toggle('active', btn.dataset.channel === state.channel);
     });
     $('categorySel').style.display = isList ? '' : 'none';
-    $('searchInput').placeholder = isMulti ? '搜榜单作品 / 热搜标题' : '搜书名 / 作者';
+    $('searchInput').placeholder = isMulti ? '搜榜单作品 / 热搜标题' : '搜书名 / 作者 / 简介 / 标签';
     Array.prototype.forEach.call(segBtns, function (btn) {
       var forced = tab === 'new' ? 'new' : tab === 'read' ? 'read' : null;
       btn.disabled = !!forced;
@@ -796,7 +806,11 @@
   }
 
   function renderTags() {
-    var tools = '<div class="seg" id="tagSortSeg">' +
+    var tools = '<div class="seg" id="tagChanSeg">' +
+      [['all', '全部'], ['male', '仅男频'], ['female', '仅女频'], ['both', '男女通用']].map(function (x) {
+        return '<button data-tchan="' + x[0] + '" class="' + ((state.tagChan || 'all') === x[0] ? 'active' : '') + '">' + x[1] + '</button>';
+      }).join('') + '</div>' +
+      '<div class="seg" id="tagSortSeg">' +
       [['read', '按在读'], ['delta', '按日增'], ['wdelta', '按周增'], ['mdelta', '按月增'], ['count', '按本数'], ['avg', '按均读']].map(function (x) {
         return '<button data-sort="' + x[0] + '" class="' + (state.tagSort === x[0] ? 'active' : '') + '">' + x[1] + '</button>';
       }).join('') + '</div>';
@@ -807,6 +821,13 @@
         renderTags();
       });
     });
+    Array.prototype.forEach.call($('tagChanSeg').children, function (btn) {
+      btn.addEventListener('click', function () {
+        state.tagChan = btn.dataset.tchan;
+        state.tagSel = null;
+        renderTags();
+      });
+    });
     var box = $('tagGrid');
     box.innerHTML = '<div class="empty" style="grid-column:1/-1"><p>加载中…</p></div>';
     loadTags().then(function (d) {
@@ -814,6 +835,18 @@
       var list = allList.slice();
       var tp = state.tagPeriod;
       var chName = state.channel === 'all' ? '全部频道' : (state.channel === 'male' ? '男频' : '女频');
+      // 标签的男女频归属：maleCount / femaleCount 来自 build.py（按每本书的频道统计）。
+      // 男频 / 女频视图里的条目是“该频道内的计数”（femaleCount 恒为 0），要判断「男女通用」得用全部频道的数据。
+      var allChTags = {};
+      (d.all || []).forEach(function (t) { allChTags[t.name] = t; });
+      function tagChan(t) {
+        var full = allChTags[t.name] || t;
+        var m = full.maleCount, f = full.femaleCount;
+        if (m == null && f == null) return 'all';
+        if ((m || 0) > 0 && (f || 0) > 0) return 'both';
+        return (m || 0) > 0 ? 'male' : 'female';
+      }
+      var TAG_CHAN_TXT = { male: '男频', female: '女频', both: '男女', all: '' };
       $('tagMovers').innerHTML = buildMovers({
         title: (state.channel === 'all' ? '' : chName + ' · ') + '标签' + periodName(tp) + '变动榜',
         period: tp, segId: 'tagPeriodSeg', attr: 'tag', unit: '标签',
@@ -836,6 +869,9 @@
       $('tagCoverage').innerHTML = coverTxt + ' ' + filterTxt;
       var q = state.q.trim().toLowerCase();
       if (q) list = list.filter(function (t) { return t.name.toLowerCase().indexOf(q) >= 0; });
+      // 男女频筛选：仅男频 = 男频作品带的标签；仅女频 = 女频作品带的标签；男女通用 = 两个频道都有人用
+      var tchan = state.tagChan || 'all';
+      if (tchan !== 'all') list = list.filter(function (t) { return tagChan(t) === tchan; });
       if (state.tagSort === 'delta') {
         list.sort(function (a, b) { return (b.deltaTotal || -Infinity) - (a.deltaTotal || -Infinity) || b.readTotal - a.readTotal; });
       } else if (state.tagSort === 'wdelta') {
@@ -850,7 +886,7 @@
         list.sort(function (a, b) { return b.readTotal - a.readTotal; });
       }
       if (!list.length) {
-        box.innerHTML = '<div class="empty" style="grid-column:1/-1"><h3>没有匹配的标签</h3><p>换个关键词试试，或清空搜索框。</p></div>';
+        box.innerHTML = '<div class="empty" style="grid-column:1/-1"><h3>没有匹配的标签</h3><p>换个关键词试试，或清空搜索框 / 切换上面的频道筛选。</p></div>';
         $('tagDetail').hidden = true;
         return;
       }
@@ -860,10 +896,15 @@
         var deltaTxt = tv.delta == null ? '—' : '<span class="mv ' + levelClass(relLevel(tv.delta, t.readTotal)) + '">' + fmtDelta(tv.delta) + '</span>' +
           (tv.pct != null ? ' <span class="mover-pct ' + deltaClass(tv.delta) + '">' + fmtPct(tv.pct) + '</span>' : '') +
           (cntD != null && cntD !== 0 ? ' <span class="mover-pct ' + deltaClass(cntD) + '">本数' + fmtDelta(cntD) + '</span>' : '');
+        var tc = tagChan(t);
+        var tcBadge = tc === 'male' ? '<span class="tchan tchan-male" title="只出现在男频作品">男频</span>'
+          : tc === 'female' ? '<span class="tchan tchan-female" title="只出现在女频作品">女频</span>'
+          : tc === 'both' ? '<span class="tchan tchan-both" title="男频、女频作品都有使用">男女</span>' : '';
+        var tcNote = (tc === 'both' && t.maleCount != null) ? ' · 男' + t.maleCount + ' / 女' + t.femaleCount : '';
         return '<button class="tag-card' + (state.tagSel === t.name ? ' active' : '') + '" data-tag="' + esc(t.name) + '" title="' + esc(t.desc || '') + '">' +
-          '<div class="tag-card-top"><h4>' + esc(t.name) + '</h4><span class="tag-cnt">' + t.count + ' 本</span></div>' +
+          '<div class="tag-card-top"><h4>' + esc(t.name) + ' ' + tcBadge + '</h4><span class="tag-cnt">' + t.count + ' 本</span></div>' +
           '<div class="tag-total">' + fmtWan(t.readTotal) + '<small>在读合计</small></div>' +
-          '<div class="tag-meta">均 ' + fmtWan(t.avgRead) + ' · ' + periodCompareLabel(tp) + ' ' + deltaTxt + (t.newCount ? ' · 新上榜 ' + t.newCount : '') + '</div>' +
+          '<div class="tag-meta">均 ' + fmtWan(t.avgRead) + ' · ' + periodCompareLabel(tp) + ' ' + deltaTxt + (t.newCount ? ' · 新上榜 ' + t.newCount : '') + tcNote + '</div>' +
           '<div class="tag-top">代表：' + esc(t.topBooks && t.topBooks[0] ? t.topBooks[0].title : '—') + '</div>' +
           '</button>';
       }).join('');
@@ -916,7 +957,7 @@
     return (b.tags.length - i) * 1e9 + (b.readCount || 0);
   }
 
-  function bookDetailRows(list, start) {
+  function bookDetailRows(list, start, withAbs) {
     return list.map(function (b, i) {
       var dcls = levelClass(deltaLevel(b));
       var change = rankChangeHTML(b);
@@ -924,7 +965,9 @@
         '<td class="c-rank"><span class="rank-no' + (start + i < 3 ? ' top' + (start + i + 1) : '') + '">' + (start + i + 1) + '</span></td>' +
         '<td><div class="book-cell"><img class="cover" loading="lazy" referrerpolicy="no-referrer" src="' + esc(b.cover) + '" alt="">' +
           '<div class="book-text"><a class="book-title" href="https://fanqienovel.com/page/' + esc(b.id) + '" target="_blank" rel="noopener">' + esc(b.title) + '</a>' +
-          '<div class="book-author">' + esc(b.author) + '</div></div></div></td>' +
+          '<div class="book-author">' + esc(b.author) + '</div>' +
+          (withAbs && b.abstract ? '<div class="book-abs-inline" title="' + esc(b.abstract) + '">' + esc(b.abstract) + '</div>' : '') +
+          '</div></div></td>' +
         '<td class="c-cat"><span class="chip ' + (b.channel === 'male' ? 'chip-male' : 'chip-female') + '">' + (b.channel === 'male' ? '男频' : '女频') + '</span>' +
           '<span class="chip chip-cat">' + esc(b.categoryName) + '</span></td>' +
         '<td class="c-status"><span class="status' + (b.creationStatus === 1 ? '' : ' done') + '">' + statusText(b) + '</span></td>' +
@@ -939,23 +982,46 @@
   function renderTagDetail(d) {
     var detail = $('tagDetail');
     if (!state.tagSel) { detail.hidden = true; return; }
+    // 标签条目优先取当前频道；当前频道没有时（比如切到女频但该标签只在男频）回退到全部频道
     var tag = null;
     (d[state.channel] || []).forEach(function (t) { if (t.name === state.tagSel) tag = t; });
     if (!tag) {
       (d.all || []).forEach(function (t) { if (t.name === state.tagSel) tag = t; });
     }
-    if (!tag) { detail.hidden = true; return; }
-    var list = state.books.filter(function (b) {
+    // 兜底：标签可能不在当前筛选列表（如阈值过滤、频道差异），用 books 里带该标签的作品判断
+    var allTagged = state.books.filter(function (b) {
       if (!b.tags || b.tags.indexOf(state.tagSel) < 0) return false;
       if (state.channel !== 'all' && b.channel !== state.channel) return false;
       return true;
     });
-    list = sortBookList(list, state.tagDetailSort, state.tagSel);
-    $('tagDetailTitle').textContent = '标签「' + state.tagSel + '」· 共 ' + list.length + ' 本' +
-      (tag.desc ? ' · ' + tag.desc : '');
+    if (!tag && !allTagged.length) { detail.hidden = true; return; }
+    var list = sortBookList(allTagged, state.tagDetailSort, state.tagSel);
+    var mCount = tag && tag.maleCount != null ? tag.maleCount : allTagged.filter(function (b) { return b.channel === 'male'; }).length;
+    var fCount = tag && tag.femaleCount != null ? tag.femaleCount : allTagged.filter(function (b) { return b.channel === 'female'; }).length;
+    var scopeTxt = state.channel === 'all' ? '' : '（' + (state.channel === 'male' ? '男频' : '女频') + '）';
+    $('tagDetailTitle').textContent = '标签「' + state.tagSel + '」' + scopeTxt + ' · 共 ' + list.length + ' 本' +
+      (tag && tag.maleCount != null ? '（男频 ' + mCount + ' / 女频 ' + fCount + '）' : '') +
+      (tag && tag.desc ? ' · ' + tag.desc : '');
+    // 代表作品（tags.json 的 topBooks）：按在读最高的前几本，作为快速入口
+    var topBooks = (tag && tag.topBooks) || [];
+    $('tagDetailTop').innerHTML = topBooks.length
+      ? '<span class="tag-top-label">代表作品</span>' + topBooks.map(function (x) {
+          return '<button class="tag-top-book" data-id="' + esc(x.id) + '">' + esc(x.title) + '</button>';
+        }).join('')
+      : '';
+    $('tagDetailTop').hidden = !topBooks.length;
     $('tagSortTools').innerHTML = sortToolsHTML('tagSortSeg', state.tagDetailSort, true);
+    if (!list.length) {
+      // 该标签在当前频道下没有命中作品时，给出明确说明而不是静默隐藏
+      $('tagBody').innerHTML = '<tr><td colspan="9"><div class="empty" style="border:0;padding:20px"><p>当前频道下没有带「' + esc(state.tagSel) + '」标签的作品' +
+        (topBooks.length ? '；该标签的代表作品：' + topBooks.map(function (x) { return esc(x.title); }).join('、') : '') +
+        '。试试把顶部频道切到「全部」。</p></div></td></tr>';
+      $('tagLoadMoreWrap').hidden = true;
+      detail.hidden = false;
+      return;
+    }
     var shown = list.slice(0, state.tagDetailShown);
-    $('tagBody').innerHTML = bookDetailRows(shown, 0);
+    $('tagBody').innerHTML = bookDetailRows(shown, 0, true);
     $('tagLoadMoreWrap').hidden = list.length <= shown.length;
     $('tagLoadMore').textContent = '加载更多（已显示 ' + shown.length + ' / ' + list.length + '）';
     detail.hidden = false;
@@ -1042,11 +1108,12 @@
       }).join('') + '</tbody></table></div>';
   }
 
-  function trendTable(data) {
+  function trendTable(data, drillKind) {
     function col(list, cls, label) {
       if (!list || !list.length) return '<div class="trend-col"><h4>' + label + '</h4><div class="trend-empty">暂无显著变化</div></div>';
       return '<div class="trend-col"><h4>' + label + '</h4>' + list.map(function (x) {
-        return '<div class="trend-row"><button class="word-link" data-word="' + esc(x.w) + '">' + esc(x.w) + '</button>' +
+        var dk = drillKind ? ' data-drill="' + esc(drillKind) + '" data-label="' + esc(x.w) + '"' : '';
+        return '<div class="trend-row"><button class="word-link" data-word="' + esc(x.w) + '"' + dk + '>' + esc(x.w) + '</button>' +
           '<span class="trend-nums">本期 ' + fmtInt(x.cur) + ' · 上期 ' + fmtInt(x.base) + ' · ' +
           '<span class="' + deltaClass(x.delta) + '">' + (x.delta > 0 ? '+' : '') + x.delta + ' 本</span></span></div>';
       }).join('') + '</div>';
@@ -1085,6 +1152,16 @@
     titleWords: '书名热词', abstractWords: '简介热词', features: '书名写法特征', prefix: '冒号前缀'
   };
 
+  // 下钻结果表格：是否在书名下方显示完整简介（由「显示简介」开关控制，默认关闭，避免表格过长）
+  function drillTableHTML(list, shown) {
+    return bookDetailRows(shown, 0, !!state.wordsShowAbs);
+  }
+
+  function drillSwitchHTML() {
+    return '<button class="link-btn drill-switch" id="wordDrillAbsToggle">' +
+      (state.wordsShowAbs ? '✓ 已显示书名简介（点此隐藏）' : '显示书名简介') + '</button>';
+  }
+
   function openWordDrill(kind, key, label) {
     if (!state.drillData) {
       loadDrill().then(function () { openWordDrill(kind, key, label); });
@@ -1102,10 +1179,10 @@
     list = sortBookList(list, state.drillSort || 'read');
     state.drill = { kind: kind, key: key, label: label || key, ids: idSet, list: list };
     $('wordDrillTitle').textContent = (DRILL_LABELS[kind] || '分析') + '「' + (label || key) + '」· ' + ANA_CH_NAMES[ch] + ' ' + list.length + ' 本';
-    $('wordDrillDesc').textContent = '以下为命中该' + (DRILL_LABELS[kind] || '项') + '的作品，可切换排序；点击任意一行查看作品详情与简介。';
-    $('wordDrillSort').innerHTML = sortToolsHTML('wordDrillSortSeg', state.drillSort || 'read', false);
+    $('wordDrillDesc').textContent = '以下为命中该' + (DRILL_LABELS[kind] || '项') + '的作品，可切换排序；点击任意一行查看作品详情，点「显示书名简介」可在表格里直接看每本书的书名和完整简介。';
+    $('wordDrillSort').innerHTML = sortToolsHTML('wordDrillSortSeg', state.drillSort || 'read', false) + drillSwitchHTML();
     var shown = list.slice(0, state.drillShown || 60);
-    $('wordDrillBody').innerHTML = bookDetailRows(shown, 0);
+    $('wordDrillBody').innerHTML = drillTableHTML(list, shown);
     $('wordDrillMoreWrap').hidden = list.length <= shown.length;
     $('wordDrillMore').textContent = '加载更多（已显示 ' + shown.length + ' / ' + list.length + '）';
     $('wordDrill').hidden = false;
@@ -1126,9 +1203,9 @@
     state.drill = { kind: 'ids', key: '', label: label || title, ids: idSet, list: list };
     $('wordDrillTitle').textContent = title + ' · ' + ANA_CH_NAMES[ch] + ' ' + list.length + ' 本';
     $('wordDrillDesc').textContent = '以下为命中 ' + (label || title) + ' 的作品，可切换排序；点击任意一行查看作品详情与简介。';
-    $('wordDrillSort').innerHTML = sortToolsHTML('wordDrillSortSeg', state.drillSort || 'read', false);
+    $('wordDrillSort').innerHTML = sortToolsHTML('wordDrillSortSeg', state.drillSort || 'read', false) + drillSwitchHTML();
     var shown = list.slice(0, state.drillShown || 60);
-    $('wordDrillBody').innerHTML = bookDetailRows(shown, 0);
+    $('wordDrillBody').innerHTML = drillTableHTML(list, shown);
     $('wordDrillMoreWrap').hidden = list.length <= shown.length;
     $('wordDrillMore').textContent = '加载更多（已显示 ' + shown.length + ' / ' + list.length + '）';
     $('wordDrill').hidden = false;
@@ -1238,8 +1315,8 @@
     if (!t.available) {
       html += '<div class="empty"><h3>暂无可对比数据</h3><p>' + esc(t.reason || '需要更多历史快照') + '</p></div>';
     } else {
-      html += anaSection('书名热词' + (pkey === 'week' ? '周度' : '月度') + '变化', '上升 / 下降最多各 15 个，点击词搜索相关作品。', trendTable(t));
-      html += anaSection('简介热词' + (pkey === 'week' ? '周度' : '月度') + '变化', '上升 / 下降最多各 15 个，点击词搜索相关作品。', trendTable(a));
+      html += anaSection('书名热词' + (pkey === 'week' ? '周度' : '月度') + '变化', '上升 / 下降最多各 15 个，点击词查看命中作品。', trendTable(t, 'titleWords'));
+      html += anaSection('简介热词' + (pkey === 'week' ? '周度' : '月度') + '变化', '上升 / 下降最多各 15 个，点击词查看命中作品。', trendTable(a, 'abstractWords'));
     }
     html += '<div class="ana-tip" style="margin-top:4px">标签与题材的周 / 月变动榜在「标签大盘」「题材分类榜」页面顶部。</div>';
     return html;
@@ -1735,7 +1812,10 @@
       if (!btn) return;
       state.channel = btn.dataset.channel;
       state.shown = 100;
+      state.drillOpenAll = false;
       if (state.catSel && state.channel !== 'all' && state.catSel.split('|')[0] !== state.channel) state.catSel = null;
+      // 切换频道后，标签详情按新频道重新筛选；标签本身可能只在另一个频道，所以重置选中避免详情错乱
+      if (state.tab === 'tags') state.tagSel = null;
       Array.prototype.forEach.call($('channelSeg').children, function (b) { b.classList.toggle('active', b === btn); });
       if (state.category !== 'all') {
         var ch = state.category.split('|')[0];
@@ -1766,7 +1846,7 @@
     $('searchInput').addEventListener('input', function () {
       var v = this.value;
       clearTimeout(timer);
-      timer = setTimeout(function () { state.q = v; state.shown = 100; render(); }, 150);
+      timer = setTimeout(function () { state.q = v; state.drillOpenAll = false; state.shown = 100; render(); }, 150);
     });
 
     $('tabs').addEventListener('click', function (e) {
@@ -1798,6 +1878,7 @@
       if (!card) return;
       state.tagSel = state.tagSel === card.dataset.tag ? null : card.dataset.tag;
       state.tagDetailShown = 60;
+      state.tagDetailSort = 'read';
       if (state.tagsData) renderTags();
       if (state.tagSel) {
         var el = $('tagDetail');
@@ -1806,8 +1887,12 @@
     });
     $('tagOpenAll').addEventListener('click', function () {
       if (!state.tagSel) return;
+      // 让总榜搜索与当前频道一致：标签详情本来就是按 state.channel 过滤的
       state.tab = 'total';
       state.q = state.tagSel;
+      state.type = 'all';
+      state.category = 'all';
+      $('categorySel').value = 'all';
       $('searchInput').value = state.tagSel;
       state.shown = 100;
       render();
@@ -1817,6 +1902,7 @@
       var btn = e.target.closest('button[data-wch]');
       if (!btn) return;
       state.wordsChannel = btn.dataset.wch;
+      state.drillShown = 60;
       $('wordDrill').hidden = true;
       renderWords();
     });
@@ -1851,29 +1937,32 @@
       if (tr) openDrawer(tr.dataset.id);
     });
 
-    // 下钻作品清单：排序、加载更多、收起、在总榜查看
+    // 下钻作品清单：排序、显示简介、加载更多、收起、在总榜查看
+    function refreshWordDrill() {
+      if (!state.drill) return;
+      $('wordDrillSort').innerHTML = sortToolsHTML('wordDrillSortSeg', state.drillSort || 'read', false) + drillSwitchHTML();
+      var shown = state.drill.list.slice(0, state.drillShown || 60);
+      $('wordDrillBody').innerHTML = drillTableHTML(state.drill.list, shown);
+      $('wordDrillMoreWrap').hidden = state.drill.list.length <= shown.length;
+      $('wordDrillMore').textContent = '加载更多（已显示 ' + shown.length + ' / ' + state.drill.list.length + '）';
+    }
     $('wordDrillSort').addEventListener('click', function (e) {
+      if (e.target.closest('#wordDrillAbsToggle')) {
+        state.wordsShowAbs = !state.wordsShowAbs;
+        refreshWordDrill();
+        return;
+      }
       var btn = e.target.closest('button[data-sort]');
       if (!btn) return;
       state.drillSort = btn.dataset.sort;
       if (state.drill) {
-        var list = sortBookList(state.books.filter(function (b) { return state.drill.ids[b.id]; }), state.drillSort);
-        state.drill.list = list;
-        $('wordDrillSort').innerHTML = sortToolsHTML('wordDrillSortSeg', state.drillSort, false);
-        var shown = list.slice(0, state.drillShown || 60);
-        $('wordDrillBody').innerHTML = bookDetailRows(shown, 0);
-        $('wordDrillMoreWrap').hidden = list.length <= shown.length;
-        $('wordDrillMore').textContent = '加载更多（已显示 ' + shown.length + ' / ' + list.length + '）';
+        state.drill.list = sortBookList(state.books.filter(function (b) { return state.drill.ids[b.id]; }), state.drillSort);
+        refreshWordDrill();
       }
     });
     $('wordDrillMore').addEventListener('click', function () {
       state.drillShown = (state.drillShown || 60) + 100;
-      if (state.drill) {
-        var shown = state.drill.list.slice(0, state.drillShown);
-        $('wordDrillBody').innerHTML = bookDetailRows(shown, 0);
-        $('wordDrillMoreWrap').hidden = state.drill.list.length <= shown.length;
-        $('wordDrillMore').textContent = '加载更多（已显示 ' + shown.length + ' / ' + state.drill.list.length + '）';
-      }
+      if (state.drill) refreshWordDrill();
     });
     $('wordDrillClose').addEventListener('click', function () { $('wordDrill').hidden = true; });
     $('wordDrillOpenAll').addEventListener('click', function () {
@@ -1883,12 +1972,22 @@
         state.tab = 'total';
         state.q = d.key;
         $('searchInput').value = d.key;
+        // 切到总榜时让顶部频道与文本分析当前频道保持一致，避免搜索被频道过滤成 0 条
+        state.channel = state.wordsChannel || 'all';
+        state.type = 'all';
+        state.category = 'all';
+        $('categorySel').value = 'all';
+        state.drillOpenAll = true;
         state.shown = 100;
         render();
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
     });
     $('wordDrillBody').addEventListener('click', tableClick);
+    $('tagDetailTop').addEventListener('click', function (e) {
+      var btn = e.target.closest('button[data-id]');
+      if (btn) openDrawer(btn.dataset.id);
+    });
 
     // 标签详情排序与加载更多
     $('tagSortTools').addEventListener('click', function (e) {

@@ -50,7 +50,7 @@
     </div>
     <select id="categorySel" aria-label="题材"><option value="all">全部题材</option></select>
     <div class="search">
-      <input id="searchInput" type="search" placeholder="搜书名 / 作者" autocomplete="off">
+      <input id="searchInput" type="search" placeholder="搜书名 / 作者 / 简介 / 标签" autocomplete="off">
     </div>
   </section>
 
@@ -139,7 +139,7 @@
       <div class="list-head">
         <div>
           <h2>标签大盘</h2>
-          <p class="list-desc">按作品公开标签汇总在读规模、日 / 周 / 月变动与新上榜，支持顶部 全部 / 男频 / 女频 切换。点击任一标签查看该标签下全部作品；标签数据来自每本书的详情页。</p>
+          <p class="list-desc">按作品公开标签汇总在读规模、日 / 周 / 月变动与新上榜。顶部 全部 / 男频 / 女频 切换统计范围；卡片上的「男频 / 女频 / 男女」标记表示该标签被哪个频道的作品使用，也可以用列表上方的 仅男频 / 仅女频 / 男女通用 筛选。点击任一标签查看该标签下全部作品（含代表作品）；标签数据来自每本书的详情页。</p>
         </div>
         <div class="list-tools" id="tagTools"></div>
       </div>
@@ -151,6 +151,7 @@
           <h3 id="tagDetailTitle"></h3>
           <button class="link-btn" id="tagOpenAll">查看该标签全部作品 →</button>
         </div>
+        <div class="tag-detail-top" id="tagDetailTop" hidden></div>
         <div class="drill-tools" id="tagSortTools"></div>
         <div class="table-wrap">
           <table class="rank-table">
@@ -178,7 +179,7 @@
       <div class="list-head">
         <div>
           <h2>文本分析</h2>
-          <p class="list-desc">对全部收录作品的公开书名与简介做统计：书名 15 字规则、热词、写法特征、网感榜、热梗扫描，以及周 / 月热词风向趋势；全部支持 全部 / 男频 / 女频 切换。点击任一热词可直接搜索相关作品，点击作品可看详情。</p>
+          <p class="list-desc">对全部收录作品的公开书名与简介做统计：书名 15 字规则、热词、写法特征、网感榜、热梗扫描，以及周 / 月热词风向趋势；全部支持 全部 / 男频 / 女频 切换。点击任一热词可直接查看相关作品并排序，点击作品可看详情。</p>
         </div>
       </div>
       <div class="ana-bar">
